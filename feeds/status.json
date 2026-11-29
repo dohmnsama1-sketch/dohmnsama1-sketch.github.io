@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-11-28",
+  "today_riyadh": "2026-11-29",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -18,7 +18,7 @@
       "board": "Freelance Business Systems & Templates",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 6,
+      "items_in_feed": 7,
       "url": "https://dohmnsama1-sketch.github.io/feeds/freelance-business-systems-templates.xml"
     },
     "freelancer-budget-irregular-income": {
@@ -109,14 +109,14 @@
       "board": "Saudi Freelancer & VAT Tools",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 2,
+      "items_in_feed": 3,
       "url": "https://dohmnsama1-sketch.github.io/feeds/saudi-freelancer-vat-tools.xml"
     },
     "large-print-puzzle-books": {
       "board": "Large Print Puzzle Books",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 11,
+      "items_in_feed": 12,
       "url": "https://dohmnsama1-sketch.github.io/feeds/large-print-puzzle-books.xml"
     }
   }
