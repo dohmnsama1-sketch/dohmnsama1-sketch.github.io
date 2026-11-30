@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-11-29",
+  "today_riyadh": "2026-11-30",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -11,7 +11,7 @@
       "board": "Freelance Client Tracker & CRM",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 3,
+      "items_in_feed": 4,
       "url": "https://dohmnsama1-sketch.github.io/feeds/freelance-client-tracker-crm.xml"
     },
     "freelance-business-systems-templates": {
@@ -32,7 +32,7 @@
       "board": "Free Templates & Spreadsheets",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 5,
+      "items_in_feed": 6,
       "url": "https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml"
     },
     "ai-productivity-tools": {
@@ -116,7 +116,7 @@
       "board": "Large Print Puzzle Books",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 12,
+      "items_in_feed": 13,
       "url": "https://dohmnsama1-sketch.github.io/feeds/large-print-puzzle-books.xml"
     }
   }
