@@ -1,0 +1,159 @@
+name: SILMA Arabic TTS isolated health probe
+on:
+  push:
+    paths:
+      - '.github/workflows/silma-ar-tts-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  silma_health_audio_probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      SILMA_CODE_COMMIT: 409fb713514bad72613993258012aecc3ae67785
+      SILMA_MODEL_REV: 226dd7a65cadf51f9a6dbe3953fc89003b3844d5
+      ASR_MODEL_REV: 536b0663e406ef5b53b89062627d43625d6d33e2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned isolated runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1
+          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
+          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
+          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./silma-tts
+          python -m pip install faster-whisper==1.2.1 huggingface_hub==0.35.3 soundfile==0.13.1
+          mkdir -p evidence output model-cache
+          python -m pip freeze > evidence/pip-freeze.txt
+      - name: Pin model and vocoder revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from huggingface_hub import snapshot_download, model_info
+          model_rev=os.environ["SILMA_MODEL_REV"]
+          asr_rev=os.environ["ASR_MODEL_REV"]
+          snapshot_download("silma-ai/silma-tts",revision=model_rev,allow_patterns=["model.pt","vocab.txt","config.yaml"],local_dir="model-cache/silma")
+          voc_rev=model_info("charactr/vocos-mel-24khz").sha
+          snapshot_download("charactr/vocos-mel-24khz",revision=voc_rev,allow_patterns=["config.yaml","pytorch_model.bin"],local_dir="model-cache/vocos")
+          snapshot_download("Systran/faster-whisper-small",revision=asr_rev,local_dir="model-cache/asr")
+          json.dump({"silma_code_commit":os.environ["SILMA_CODE_COMMIT"],"silma_model_revision":model_rev,"vocos_revision":voc_rev,"asr_revision":asr_rev},open("evidence/revisions.json","w"),ensure_ascii=False,indent=2)
+          PY
+      - name: Patch upstream API to honor pinned local weights
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("silma-tts/src/silma_tts/api.py")
+          s=p.read_text()
+          old='''        ckpt_file = str(
+              cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
+          )
+
+          vocab_file = str(
+              cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
+          )
+'''
+          new='''        if not ckpt_file:
+              ckpt_file = str(
+                  cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
+              )
+
+          if not vocab_file:
+              vocab_file = str(
+                  cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
+              )
+'''
+          if old not in s:
+              raise RuntimeError("Expected SILMA API block not found at pinned commit")
+          p.write_text(s.replace(old,new))
+          PY
+      - name: Generate one health narration with commercially permitted reference voice
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, re, unicodedata, wave
+          from pathlib import Path
+          import numpy as np
+          import soundfile as sf
+          from faster_whisper import WhisperModel
+          from silma_tts.api import SilmaTTS
+
+          text="قَبْلَ الرَّنِينِ الْمَغْنَاطِيسِيِّ، أَخْبِرْ فَرِيقَ الْأَشِعَّةِ عَنْ أَيِّ جِهَازٍ أَوْ زَرْعَةٍ دَاخِلَ جِسْمِكَ. بَعْضُ الْأَجْهِزَةِ يُمْكِنُ فَحْصُهَا بِالرَّنِينِ تَحْتَ شُرُوطٍ مُحَدَّدَةٍ. يَعْتَمِدُ ذَلِكَ عَلَى نَوْعِ الْجِهَازِ وَالشَّرِكَةِ وَالطِّرَازِ. أَحْضِرْ بِطَاقَةَ الْجِهَازِ أَوْ تَقْرِيرَ الْعَمَلِيَّةِ إِنْ وُجِدَ. لَا تَحْكُمْ وَحْدَكَ بِأَنَّ الزَّرْعَةَ آمِنَةٌ أَوْ غَيْرُ آمِنَةٍ. فَرِيقُ الْأَشِعَّةِ يُرَاجِعُ تَعْلِيمَاتِ السَّلَامَةِ."
+          critical="لا تحكم وحدك بأن الزرعة آمنة أو غير آمنة"
+          ref=Path("silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav")
+          asr=WhisperModel("model-cache/asr",device="cpu",compute_type="int8")
+          segs,_=asr.transcribe(str(ref),language="ar",beam_size=5,vad_filter=True)
+          ref_text=" ".join(s.text.strip() for s in segs).strip()
+          if not ref_text:
+              raise RuntimeError("Commercial reference voice transcription is empty")
+
+          tts=SilmaTTS(ckpt_file="model-cache/silma/model.pt",vocab_file="model-cache/silma/vocab.txt",vocoder_local_path="model-cache/vocos",device="cpu",enable_normalizer=False,force_tashkeel=False)
+          out="output/YHS_MR_IMPLANT_silma_v1.wav"
+          wav,sr,_=tts.infer(ref_file=str(ref),ref_text=ref_text,gen_text=text,file_wave=out,seed=20261203,speed=1.0,normalize_numbers=False,force_tashkeel=False)
+          data=np.asarray(wav,dtype=np.float32)
+          if not np.isfinite(data).all() or data.size==0:
+              raise RuntimeError("Invalid SILMA output")
+          sf.write(out,data,sr)
+
+          marks=dict.fromkeys(map(ord,"ًٌٍَُِّْـ"),None)
+          def norm(x):
+              x=unicodedata.normalize("NFKC",x).translate(marks)
+              x=re.sub(r"[^\u0600-\u06FF0-9 ]+"," ",x)
+              return " ".join(x.split())
+          segs,_=asr.transcribe(out,language="ar",beam_size=5,vad_filter=True,word_timestamps=True)
+          segs=list(segs)
+          transcript=" ".join(s.text.strip() for s in segs).strip()
+          words=[w for s in segs for w in (s.words or [])]
+          probs=[float(w.probability) for w in words if w.probability is not None]
+          ref_words=norm(text).split(); obs_words=norm(transcript).split()
+          prev=list(range(len(obs_words)+1))
+          for i,a in enumerate(ref_words,1):
+              cur=[i]
+              for j,b in enumerate(obs_words,1):
+                  cur.append(min(cur[-1]+1,prev[j]+1,prev[j-1]+(a!=b)))
+              prev=cur
+          wer=prev[-1]/max(1,len(ref_words))
+          duration=len(data)/float(sr)
+          rms=float(np.sqrt(np.mean(data*data)))
+          clipping=float(np.mean(np.abs(data)>=0.999))
+          silence=float(np.mean(np.abs(data)<0.003))
+          wps=len(obs_words)/max(duration,0.001)
+          low_conf=float(sum(p<0.65 for p in probs)/max(1,len(probs)))
+          mean_prob=float(sum(probs)/max(1,len(probs)))
+          critical_pass=norm(critical) in norm(transcript)
+          signal_pass=8<=duration<=80 and rms>=0.01 and clipping<=0.001 and silence<=0.45 and 1.0<=wps<=4.5
+          asr_pass=wer<=0.15 and critical_pass and mean_prob>=0.80 and low_conf<=0.10
+          status="AUDIO_QA_PASS" if signal_pass and asr_pass else "HOLD"
+          manifest={"status":status,"release_authorized":False,"publication_attempted":False,"asset":"YHS_MR_IMPLANT_silma_v1.wav","sha256":hashlib.sha256(Path(out).read_bytes()).hexdigest(),"reference_voice_sha256":hashlib.sha256(ref.read_bytes()).hexdigest(),"reference_voice_file":ref.name,"reference_voice_commercial_allowed_by_upstream_readme":True,"seed":20261203,"sample_rate":sr,"duration":duration,"rms":rms,"clipping_fraction":clipping,"silence_fraction":silence,"words_per_second":wps,"wer":wer,"critical_phrase":critical,"critical_phrase_pass":critical_pass,"mean_word_probability":mean_prob,"low_confidence_fraction":low_conf,"reference_text":text,"transcript":transcript,"prosody_screen_pass":signal_pass,"human_listening":False}
+          json.dump(manifest,open("evidence/silma-qa.json","w"),ensure_ascii=False,indent=2)
+          print(json.dumps(manifest,ensure_ascii=False))
+          PY
+      - name: Record rights and file hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp silma-tts/LICENSE evidence/SILMA-code-MIT-LICENSE.txt
+          cp silma-tts/README.md evidence/SILMA-upstream-README.md
+          sha256sum output/*.wav model-cache/silma/model.pt model-cache/silma/vocab.txt silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav > evidence/sha256sums.txt
+      - name: Preserve candidate and QA evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: silma-health-audio-probe
+          path: |
+            output/*.wav
+            evidence/*
+          if-no-files-found: error
+          retention-days: 7
