@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - '.github/workflows/media-speech-qa.yml'
+      - 'tools/media_release/speech_qa.py'
   workflow_run:
     workflows: ['Nabra Arabic TTS - free runner smoke test']
     types: [completed]
@@ -12,7 +13,7 @@ on:
       source_run:
         description: Existing Nabra artifact run ID
         required: true
-        default: '45864527595'
+        default: '46872443707'
 permissions:
   contents: read
   actions: read
@@ -74,7 +75,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Nabra-TTS-Arabic-probe
-          run-id: ${{ github.event.workflow_run.id || inputs.source_run || '45864527595' }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run || '46872443707' }}
           github-token: ${{ github.token }}
           path: candidate_audio
       - name: Analyze actual six existing WAV files
