@@ -70,4 +70,4 @@ jobs:
           name: Nabra-TTS-Arabic-probe
           path: candidate_audio/*.wav
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
