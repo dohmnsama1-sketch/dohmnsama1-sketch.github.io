@@ -1,6 +1,6 @@
 """Conservative automated Arabic speech QA. ASR is not human listening.
 Bind all results to exact media; do not grant release from this report alone."""
-import argparse, hashlib, json, pathlib, re, unicodedata, math, traceback
+import argparse, hashlib, json, pathlib, re, unicodedata, math, traceback, subprocess
 
 def norm(s):
     s=unicodedata.normalize("NFKC",s)
@@ -31,8 +31,19 @@ def evaluate(reference, observed, critical, confidence):
                 low_confidence_fraction=low,reference_words=len(a),observed_words=len(b),
                 human_listening=False,prosody_validated=False,release_authorized=False)
 
+def decode_pcm_for_asr(file):
+    """Decode with runner FFmpeg to 16 kHz mono float32, bypassing PyAV API drift."""
+    command=["ffmpeg","-v","error","-i",str(file),"-f","f32le","-ac","1","-ar","16000","pipe:1"]
+    completed=subprocess.run(command,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    import numpy as np
+    audio=np.frombuffer(completed.stdout,dtype=np.float32)
+    if audio.size < 1600 or not np.isfinite(audio).all():
+        raise ValueError("decoded audio is empty, too short, or non-finite")
+    return audio
+
 def transcribe(model, file, language):
-    segments,info=model.transcribe(str(file),language=language,beam_size=5,
+    audio=decode_pcm_for_asr(file)
+    segments,info=model.transcribe(audio,language=language,beam_size=5,
         word_timestamps=True,condition_on_previous_text=False,vad_filter=True)
     segments=list(segments)
     return " ".join(s.text.strip() for s in segments),[w.probability for s in segments for w in (s.words or [])]
