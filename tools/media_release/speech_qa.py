@@ -32,11 +32,25 @@ def evaluate(reference, observed, critical, confidence):
                 human_listening=False,prosody_validated=False,release_authorized=False)
 
 def decode_pcm_for_asr(file):
-    """Decode with runner FFmpeg to 16 kHz mono float32, bypassing PyAV API drift."""
-    command=["ffmpeg","-v","error","-i",str(file),"-f","f32le","-ac","1","-ar","16000","pipe:1"]
-    completed=subprocess.run(command,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    """Read PCM WAV with stdlib and resample to 16 kHz mono without PyAV/FFmpeg."""
     import numpy as np
-    audio=np.frombuffer(completed.stdout,dtype=np.float32)
+    with wave.open(str(file),"rb") as w:
+        channels=w.getnchannels(); width=w.getsampwidth(); rate=w.getframerate(); frames=w.readframes(w.getnframes())
+    if width==1:
+        audio=(np.frombuffer(frames,dtype=np.uint8).astype(np.float32)-128.0)/128.0
+    elif width==2:
+        audio=np.frombuffer(frames,dtype="<i2").astype(np.float32)/32768.0
+    elif width==4:
+        audio=np.frombuffer(frames,dtype="<i4").astype(np.float32)/2147483648.0
+    else:
+        raise ValueError(f"unsupported PCM sample width: {width}")
+    if channels>1:
+        audio=audio.reshape(-1,channels).mean(axis=1)
+    if rate!=16000:
+        duration=audio.size/float(rate)
+        out_n=max(1,int(round(duration*16000)))
+        audio=np.interp(np.arange(out_n,dtype=np.float64)/16000.0,
+                        np.arange(audio.size,dtype=np.float64)/float(rate),audio).astype(np.float32)
     if audio.size < 1600 or not np.isfinite(audio).all():
         raise ValueError("decoded audio is empty, too short, or non-finite")
     return audio
