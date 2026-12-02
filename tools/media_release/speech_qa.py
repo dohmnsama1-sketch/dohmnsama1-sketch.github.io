@@ -1,6 +1,6 @@
 """Conservative automated Arabic speech QA. ASR is not human listening.
 Bind all results to exact media; do not grant release from this report alone."""
-import argparse, hashlib, json, pathlib, re, unicodedata, math
+import argparse, hashlib, json, pathlib, re, unicodedata, math, traceback
 
 def norm(s):
     s=unicodedata.normalize("NFKC",s)
@@ -54,7 +54,7 @@ def main():
             report=evaluate(r["text"],observed,r["critical"],scores)
             report.update(asset=file.name,sha256=sha,transcript=observed,model="Systran/faster-whisper-small@536b066")
         except Exception as e:
-            report=dict(asset=file.name,status="HOLD",error=type(e).__name__,release_authorized=False)
+            report=dict(asset=file.name,status="HOLD",error=type(e).__name__,error_message=str(e),traceback=traceback.format_exc(limit=8),release_authorized=False)
         reports.append(report)
     pathlib.Path(a.out).write_text(json.dumps(reports,ensure_ascii=False,indent=2)+"\n")
     print(json.dumps([{k:v for k,v in r.items() if k!="transcript"} for r in reports],ensure_ascii=False))
