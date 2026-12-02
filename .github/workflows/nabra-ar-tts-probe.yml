@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/nabra-ar-tts-probe.yml'
+      - 'tools/media_release/nabra_probe_references.json'
   workflow_dispatch:
 permissions:
   contents: read
