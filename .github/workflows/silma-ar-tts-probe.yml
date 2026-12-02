@@ -1,9 +1,9 @@
 name: SILMA Arabic TTS isolated health probe
-on:
+"on":
   push:
     paths:
       - '.github/workflows/silma-ar-tts-probe.yml'
-  workflow_dispatch:
+  workflow_dispatch: {}
 permissions:
   contents: read
 jobs:
