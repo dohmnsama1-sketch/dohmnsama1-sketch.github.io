@@ -32,18 +32,42 @@ def evaluate(reference, observed, critical, confidence):
                 human_listening=False,prosody_validated=False,release_authorized=False)
 
 def decode_pcm_for_asr(file):
-    """Decode PCM WAV with stdlib and resample to 16 kHz mono float32."""
+    """Decode with runner FFmpeg to 16 kHz mono float32, bypassing PyAV API drift."""
+    command=["ffmpeg","-v","error","-i",str(file),"-f","f32le","-ac","1","-ar","16000","pipe:1"]
+    completed=subprocess.run(command,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     import numpy as np
-    with wave.open(str(file),"rb") as w:
-        channels=w.getnchannels(); width=w.getsampwidth(); rate=w.getframerate(); frames=w.getnframes()
-        if width != 2 or channels < 1 or rate < 8000:
-            raise ValueError(f"unsupported WAV layout: channels={channels}, width={width}, rate={rate}")
-        raw=w.readframes(frames)
-    pcm=np.frombuffer(raw,dtype="<i2").reshape(-1,channels).astype(np.float32).mean(axis=1)/32768.0
-    if rate != 16000:
-        out_n=max(1,round(pcm.size*16000/rate))
-        pcm=np.interp(np.arange(out_n,dtype=np.float64)*rate/16000.0,np.arange(pcm.size,dtype=np.float64),pcm).astype(np.float32)
-    if pcm.size < 1600 or not np.isfinite(pcm).all():
+    audio=np.frombuffer(completed.stdout,dtype=np.float32)
+    if audio.size < 1600 or not np.isfinite(audio).all():
         raise ValueError("decoded audio is empty, too short, or non-finite")
-    return pcm
+    return audio
 
+def transcribe(model, file, language):
+    audio=decode_pcm_for_asr(file)
+    segments,info=model.transcribe(audio,language=language,beam_size=5,
+        word_timestamps=True,condition_on_previous_text=False,vad_filter=True)
+    segments=list(segments)
+    return " ".join(s.text.strip() for s in segments),[w.probability for s in segments for w in (s.words or [])]
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--audio-dir",required=True);p.add_argument("--references",required=True)
+    p.add_argument("--out",required=True);p.add_argument("--model-dir",required=True)
+    a=p.parse_args()
+    from faster_whisper import WhisperModel
+    model=WhisperModel(a.model_dir,device="cpu",compute_type="int8",cpu_threads=2)
+    refs=json.loads(pathlib.Path(a.references).read_text())
+    reports=[]
+    for name,r in refs.items():
+        if pathlib.Path(name).name!=name: raise ValueError("invalid asset name")
+        file=pathlib.Path(a.audio_dir)/(name+".wav")
+        try:
+            with file.open("rb") as f: sha=hashlib.file_digest(f,"sha256").hexdigest()
+            observed,scores=transcribe(model,file,r.get("language","ar"))
+            report=evaluate(r["text"],observed,r["critical"],scores)
+            report.update(asset=file.name,sha256=sha,transcript=observed,model="Systran/faster-whisper-small@536b066")
+        except Exception as e:
+            report=dict(asset=file.name,status="HOLD",error=type(e).__name__,error_message=str(e),traceback=traceback.format_exc(limit=8),release_authorized=False)
+        reports.append(report)
+    pathlib.Path(a.out).write_text(json.dumps(reports,ensure_ascii=False,indent=2)+"\n")
+    print(json.dumps([{k:v for k,v in r.items() if k!="transcript"} for r in reports],ensure_ascii=False))
+
+if __name__=="__main__": main()
