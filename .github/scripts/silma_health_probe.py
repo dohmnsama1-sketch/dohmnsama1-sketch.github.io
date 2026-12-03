@@ -13,7 +13,6 @@ from faster_whisper import WhisperModel
 from huggingface_hub import model_info, snapshot_download
 
 SILMA_REV = os.environ["SILMA_MODEL_REV"]
-ASR_REV = os.environ["ASR_MODEL_REV"]
 ROOT = Path.cwd()
 OUT = ROOT / "output"
 EVIDENCE = ROOT / "evidence"
@@ -64,9 +63,10 @@ snapshot_download(
     allow_patterns=["config.yaml", "pytorch_model.bin"],
     local_dir=vocos_dir,
 )
+asr_rev = model_info("Systran/faster-whisper-small").sha
 snapshot_download(
     "Systran/faster-whisper-small",
-    revision=ASR_REV,
+    revision=asr_rev,
     local_dir=asr_dir,
 )
 
@@ -182,7 +182,7 @@ manifest = {
     "human_listening": False,
     "silma_model_revision": SILMA_REV,
     "vocos_revision": vocos_rev,
-    "asr_revision": ASR_REV,
+    "asr_revision": asr_rev,
 }
 (EVIDENCE / "silma-qa.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
 (EVIDENCE / "revisions.json").write_text(
@@ -191,7 +191,7 @@ manifest = {
             "silma_code_commit": os.environ["SILMA_CODE_COMMIT"],
             "silma_model_revision": SILMA_REV,
             "vocos_revision": vocos_rev,
-            "asr_revision": ASR_REV,
+            "asr_revision": asr_rev,
         },
         indent=2,
     )
