@@ -31,19 +31,19 @@ jobs:
           python -m pip install "piper-tts==1.8.0" "faster-whisper==1.2.1" "huggingface-hub==0.36.0" "soundfile==0.13.1" "numpy==2.2.6"
           python -m pip freeze | sort > dependency-lock.txt
 
-      - name: Render Arabic narration and run independent ASR/audio gates
-        run: python .github/scripts/piper_clartts_health_probe.py
+      - name: Render segmented Arabic narration and run independent ASR/audio gates
+        run: python .github/scripts/piper_clartts_segmented_health_probe.py
 
       - name: Record exact output hashes
-        run: sha256sum output/YHS_CO_HEATER_piper_clartts_v1.wav dependency-lock.txt > evidence/sha256sums.txt
+        run: sha256sum output/YHS_CO_HEATER_piper_clartts_segmented_v2.wav dependency-lock.txt > evidence/sha256sums.txt
 
       - name: Retain candidate and hash-bound evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: piper-clartts-arabic-co-heater-v1
+          name: piper-clartts-segmented-arabic-co-heater-v2
           path: |
-            output/YHS_CO_HEATER_piper_clartts_v1.wav
+            output/YHS_CO_HEATER_piper_clartts_segmented_v2.wav
             evidence/
             dependency-lock.txt
           if-no-files-found: error
