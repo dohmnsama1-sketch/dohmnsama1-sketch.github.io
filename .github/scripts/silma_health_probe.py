@@ -73,15 +73,17 @@ snapshot_download(
 from silma_tts.api import SilmaTTS
 
 text = (
-    "أَوَّلُ أُكْسِيدِ الْكَرْبُونِ غَازٌ لَا لَوْنَ لَهُ وَلَا رَائِحَةَ، "
-    "وَقَدْ يَتَجَمَّعُ عِنْدَ احْتِرَاقِ الْغَازِ أَوِ الْفَحْمِ أَوِ الْحَطَبِ فِي مَكَانٍ مُغْلَقٍ. "
-    "الصُّدَاعُ وَالدُّوَارُ وَالْغَثَيَانُ وَالارْتِبَاكُ قَدْ تَكُونُ عَلَامَاتِ تَسَمُّمٍ. "
-    "إِذَا ظَهَرَتِ الْأَعْرَاضُ، فَاخْرُجُوا فَوْرًا إِلَى الْهَوَاءِ الطَّلْقِ "
-    "وَاطْلُبُوا الْمُسَاعَدَةَ الطِّبِّيَّةَ الطَّارِئَةَ. "
-    "لِلْوِقَايَةِ، لَا تَسْتَخْدِمُوا الْفَحْمَ أَوْ فُرْنَ الْغَازِ لِلتَّدْفِئَةِ، "
-    "وَاهْتَمُّوا بِالتَّهْوِيَةِ وَالصِّيَانَةِ، وَثَبِّتُوا كَاشِفَ أَوَّلِ أُكْسِيدِ الْكَرْبُونِ قُرْبَ غُرَفِ النَّوْمِ."
+    "أول أكسيد الكربون غاز لا لون له ولا رائحة. "
+    "قد يتجمع عند احتراق الغاز أو الفحم أو الحطب في مكان مغلق. "
+    "الصداع والدوار والغثيان والارتباك قد تكون علامات تسمم. "
+    "إذا ظهرت هذه الأعراض، غادروا المكان فورا. "
+    "اذهبوا إلى الهواء الطلق. "
+    "اتصلوا بالطوارئ واطلبوا المساعدة الطبية. "
+    "للوقاية، لا تستخدموا الفحم أو فرن الغاز للتدفئة. "
+    "اهتموا بالتهوية والصيانة. "
+    "ثبتوا كاشف أول أكسيد الكربون قرب غرف النوم."
 )
-critical = "فاخرجوا فورا إلى الهواء الطلق واطلبوا المساعدة الطبية الطارئة"
+critical = "غادروا المكان فورا اذهبوا إلى الهواء الطلق اتصلوا بالطوارئ واطلبوا المساعدة الطبية"
 ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
 if not ref.is_file() or ref.stat().st_size == 0:
     raise RuntimeError("Commercial reference voice is missing")
@@ -100,13 +102,13 @@ tts = SilmaTTS(
     enable_normalizer=False,
     force_tashkeel=False,
 )
-out = OUT / "YHS_CO_HEATER_silma_v1.wav"
+out = OUT / "YHS_CO_HEATER_silma_v2.wav"
 wav, sr, _ = tts.infer(
     ref_file=str(ref),
     ref_text=ref_text,
     gen_text=text,
     file_wave=str(out),
-    seed=202612031,
+    seed=202612032,
     speed=1.0,
     normalize_numbers=False,
     force_tashkeel=False,
@@ -167,12 +169,14 @@ manifest = {
     "status": status,
     "release_authorized": False,
     "publication_attempted": False,
+    "repair_from_run_id": 47066988831,
+    "repair_strategy": "short standalone emergency imperatives and simplified unvowelled Arabic",
     "asset": out.name,
     "sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
     "reference_voice_file": ref.name,
     "reference_voice_sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
     "commercial_reference_voice_used": True,
-    "seed": 202612031,
+    "seed": 202612032,
     "sample_rate": file_sr,
     "duration_seconds": duration,
     "rms": rms,
