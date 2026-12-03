@@ -129,7 +129,7 @@ try:
             {
                 "tokens": np.array([phones.ids], dtype=np.int64),
                 "stress": np.array([phones.stress], dtype=np.int64),
-                "voice": np.array([1], dtype=np.int64),
+                "voice": np.array([5], dtype=np.int64),
                 "speed": one(1.0),
                 "pitch_shift": one(0.0),
                 "pitch_range": one(1.0),
@@ -212,20 +212,21 @@ try:
         "status": status,
         "release_authorized": False,
         "publication_attempted": False,
-        "probe_iteration": 2,
-        "repair_from_run_id": 47175104267,
-        "repair_strategy": "replace one medically equivalent emergency phrase with clearer اتصل بخدمات الطوارئ while retaining all other passed text and gates",
+        "probe_iteration": 1,
+        "distinct_from_circuit_broken_voice": "am6",
+        "test_strategy": "use independently different Tiny Voca sm3 story-male voice while retaining the exact source-checked script and automated gates",
         "engine": "tiny-voca-arabic-v2.1 ONNX",
         "model_repo": MODEL_REPO,
         "model_revision": model_rev,
         "front_end_space": SPACE_REPO,
         "front_end_revision": space_rev,
         "model_license": "Apache-2.0",
-        "voice_index": 1,
-        "voice_name": "am6",
-        "voice_style": "assistant",
+        "voice_index": 5,
+        "voice_name": "sm3",
+        "voice_style": "story",
         "voice_gender": "male",
         "synthetic_audio_disclosure_required": True,
+        "workflow_compatibility_filename_legacy": True,
         "asr_repo": ASR_REPO,
         "asr_revision": asr_rev,
         "model_sha256": sha256(model_path),
@@ -261,7 +262,7 @@ try:
             "https://www.998.gov.sa/Ar/Documents/%D9%A2%D9%A3%D9%A1%D9%A1%D9%A1%D9%A4%D9%A3%D9%A6.pdf",
         ],
     }
-    (EVIDENCE / "tiny-voca-arabic-v2.1-am6-qa.json").write_text(
+    (EVIDENCE / "tiny-voca-arabic-v2.1-sm3-qa.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     (EVIDENCE / "MODEL_CARD.md").write_text(model_card, encoding="utf-8")
