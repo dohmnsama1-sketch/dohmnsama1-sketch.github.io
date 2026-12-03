@@ -73,12 +73,15 @@ snapshot_download(
 from silma_tts.api import SilmaTTS
 
 text = (
-    "قَبْلَ الرَّنِينِ الْمَغْنَاطِيسِيِّ، أَخْبِرْ فَرِيقَ الْأَشِعَّةِ "
-    "عَنْ أَيِّ جِهَازٍ أَوْ زَرْعَةٍ دَاخِلَ جِسْمِكَ. "
-    "لَا تَحْكُمْ وَحْدَكَ بِأَنَّ الزَّرْعَةَ آمِنَةٌ أَوْ غَيْرُ آمِنَةٍ. "
-    "فَرِيقُ الْأَشِعَّةِ يُرَاجِعُ نَوْعَ الْجِهَازِ وَتَعْلِيمَاتِ السَّلَامَةِ."
+    "أَوَّلُ أُكْسِيدِ الْكَرْبُونِ غَازٌ لَا لَوْنَ لَهُ وَلَا رَائِحَةَ، "
+    "وَقَدْ يَتَجَمَّعُ عِنْدَ احْتِرَاقِ الْغَازِ أَوِ الْفَحْمِ أَوِ الْحَطَبِ فِي مَكَانٍ مُغْلَقٍ. "
+    "الصُّدَاعُ وَالدُّوَارُ وَالْغَثَيَانُ وَالارْتِبَاكُ قَدْ تَكُونُ عَلَامَاتِ تَسَمُّمٍ. "
+    "إِذَا ظَهَرَتِ الْأَعْرَاضُ، فَاخْرُجُوا فَوْرًا إِلَى الْهَوَاءِ الطَّلْقِ "
+    "وَاطْلُبُوا الْمُسَاعَدَةَ الطِّبِّيَّةَ الطَّارِئَةَ. "
+    "لِلْوِقَايَةِ، لَا تَسْتَخْدِمُوا الْفَحْمَ أَوْ فُرْنَ الْغَازِ لِلتَّدْفِئَةِ، "
+    "وَاهْتَمُّوا بِالتَّهْوِيَةِ وَالصِّيَانَةِ، وَثَبِّتُوا كَاشِفَ أَوَّلِ أُكْسِيدِ الْكَرْبُونِ قُرْبَ غُرَفِ النَّوْمِ."
 )
-critical = "لا تحكم وحدك بأن الزرعة آمنة أو غير آمنة"
+critical = "فاخرجوا فورا إلى الهواء الطلق واطلبوا المساعدة الطبية الطارئة"
 ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
 if not ref.is_file() or ref.stat().st_size == 0:
     raise RuntimeError("Commercial reference voice is missing")
@@ -97,13 +100,13 @@ tts = SilmaTTS(
     enable_normalizer=False,
     force_tashkeel=False,
 )
-out = OUT / "YHS_MR_IMPLANT_silma_v1.wav"
+out = OUT / "YHS_CO_HEATER_silma_v1.wav"
 wav, sr, _ = tts.infer(
     ref_file=str(ref),
     ref_text=ref_text,
     gen_text=text,
     file_wave=str(out),
-    seed=20261203,
+    seed=202612031,
     speed=1.0,
     normalize_numbers=False,
     force_tashkeel=False,
@@ -156,6 +159,11 @@ asr_pass = wer <= 0.15 and critical_pass and mean_prob >= 0.80 and low_conf <= 0
 status = "AUDIO_QA_PASS" if signal_pass and asr_pass else "HOLD"
 
 manifest = {
+    "content_id": "BANK-202612-CO-HEATER",
+    "medical_sources": [
+        "https://www.cdc.gov/carbon-monoxide/about/index.html",
+        "https://www.moh.gov.sa/healthawareness/educationalcontent/publichealth/pages/heating-inside-house.aspx",
+    ],
     "status": status,
     "release_authorized": False,
     "publication_attempted": False,
@@ -164,7 +172,7 @@ manifest = {
     "reference_voice_file": ref.name,
     "reference_voice_sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
     "commercial_reference_voice_used": True,
-    "seed": 20261203,
+    "seed": 202612031,
     "sample_rate": file_sr,
     "duration_seconds": duration,
     "rms": rms,
