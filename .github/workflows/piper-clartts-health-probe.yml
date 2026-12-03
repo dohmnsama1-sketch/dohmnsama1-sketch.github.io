@@ -34,12 +34,11 @@ jobs:
       - name: Render Arabic narration and run independent ASR/audio gates
         run: python .github/scripts/piper_clartts_health_probe.py
 
-      - name: Record exact output streams
-        run: |
-          ffprobe -v error -show_format -show_streams -of json output/YHS_CO_HEATER_piper_clartts_v1.wav > evidence/ffprobe.json
-          sha256sum output/YHS_CO_HEATER_piper_clartts_v1.wav dependency-lock.txt > evidence/sha256sums.txt
+      - name: Record exact output hashes
+        run: sha256sum output/YHS_CO_HEATER_piper_clartts_v1.wav dependency-lock.txt > evidence/sha256sums.txt
 
       - name: Retain candidate and hash-bound evidence
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: piper-clartts-arabic-co-heater-v1
