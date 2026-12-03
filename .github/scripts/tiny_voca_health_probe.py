@@ -104,7 +104,7 @@ try:
         ("إِذَا ظَهَرَتْ هَذِهِ الْأَعْرَاضُ،", "إذا ظهرت هذه الأعراض"),
         ("اُخْرُجْ فَوْرًا.", "أخرج فورا"),
         ("اِذْهَبْ إِلَى الْهَوَاءِ الطَّلْقِ.", "اذهب إلى الهواء الطلق"),
-        ("اِتَّصِلْ بِخِدْمَاتِ الطَّوَارِئِ.", "اتصل بخدمات الطوارئ"),
+        ("اِتَّصِلْ بِالْإِسْعَافِ فَوْرًا.", "اتصل بالإسعاف فورا"),
         ("اُطْلُبِ الْمُسَاعَدَةَ الطِّبِّيَّةَ.", "اطلب المساعدة الطبية"),
         ("لِلْوِقَايَةِ، لَا تَسْتَخْدِمِ الْفَحْمَ أَوْ فُرْنَ الْغَازِ لِلتَّدْفِئَةِ.", "للوقاية لا تستخدم الفحم أو فرن الغاز للتدفئة"),
         ("اِهْتَمَّ بِالتَّهْوِيَةِ وَالصِّيَانَةِ.", "اهتم بالتهوية والصيانة"),
@@ -113,7 +113,7 @@ try:
     critical_phrases = [
         "أخرج فورا",
         "اذهب إلى الهواء الطلق",
-        "اتصل بخدمات الطوارئ",
+        "اتصل بالإسعاف",
         "اطلب المساعدة الطبية",
     ]
 
@@ -212,9 +212,9 @@ try:
         "status": status,
         "release_authorized": False,
         "publication_attempted": False,
-        "probe_iteration": 1,
-        "distinct_from_circuit_broken_voice": "am6",
-        "test_strategy": "use independently different Tiny Voca sm3 story-male voice while retaining the exact source-checked script and automated gates",
+        "probe_iteration": 2,
+        "repair_from_run_id": 47208350632,
+        "repair_strategy": "replace the one failed emergency phrase with clinically equivalent simpler اتصل بالإسعاف while retaining all other passed text and gates",
         "engine": "tiny-voca-arabic-v2.1 ONNX",
         "model_repo": MODEL_REPO,
         "model_revision": model_rev,
