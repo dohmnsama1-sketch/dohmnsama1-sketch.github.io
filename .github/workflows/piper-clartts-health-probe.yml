@@ -1,0 +1,53 @@
+name: Piper CLARTTS Arabic Health Probe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/piper-clartts-health-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render-and-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PIPER_VERSION: "1.8.0"
+      PIPER_VOICE_REV: "613b6e5ad36ddca4e70e171957291483dc244d9f"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      PYTHONHASHSEED: "20261203"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pinned offline TTS and ASR dependencies
+        run: |
+          python -m pip install --upgrade "pip==25.3"
+          python -m pip install             "piper-tts==1.8.0"             "faster-whisper==1.2.1"             "huggingface-hub==0.36.0"             "soundfile==0.13.1"             "numpy==2.2.6"
+          python -m pip freeze | sort > dependency-lock.txt
+
+      - name: Render Arabic narration and run independent ASR/audio gates
+        run: |
+          python .github/scripts/piper_clartts_health_probe.py
+
+      - name: Record exact output streams
+        run: |
+          ffprobe -v error -show_format -show_streams -of json output/YHS_CO_HEATER_piper_clartts_v1.wav > evidence/ffprobe.json
+          sha256sum output/YHS_CO_HEATER_piper_clartts_v1.wav dependency-lock.txt > evidence/sha256sums.txt
+
+      - name: Retain candidate and hash-bound evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: piper-clartts-arabic-co-heater-v1
+          path: |
+            output/YHS_CO_HEATER_piper_clartts_v1.wav
+            evidence/
+            dependency-lock.txt
+          if-no-files-found: error
+          retention-days: 7
