@@ -1,10 +1,11 @@
-name: Piper CLARTTS Arabic Health Probe
+name: Tiny Voca Arabic Health Probe
 
 on:
   workflow_dispatch:
   push:
     paths:
       - ".github/workflows/piper-clartts-health-probe.yml"
+      - ".github/scripts/tiny_voca_health_probe.py"
 
 permissions:
   contents: read
@@ -14,8 +15,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      PIPER_VERSION: "1.8.0"
-      PIPER_VOICE_REV: "613b6e5ad36ddca4e70e171957291483dc244d9f"
       HF_HUB_DISABLE_TELEMETRY: "1"
       PYTHONHASHSEED: "20261203"
     steps:
@@ -25,25 +24,26 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install pinned offline TTS and ASR dependencies
+      - name: Install pinned TTS, front-end and independent ASR dependencies
         run: |
           python -m pip install --upgrade "pip==25.3"
-          python -m pip install "piper-tts==1.8.0" "faster-whisper==1.2.1" "huggingface-hub==0.36.0" "soundfile==0.13.1" "numpy==2.2.6"
+          python -m pip install "onnxruntime==1.23.2" "numpy==2.2.6" "soundfile==0.13.1" "faster-whisper==1.2.1" "huggingface-hub==0.36.0" "tqdm==4.67.1"
           python -m pip freeze | sort > dependency-lock.txt
 
-      - name: Render segmented Arabic narration and run independent ASR/audio gates
-        run: python .github/scripts/piper_clartts_segmented_health_probe.py
+      - name: Render pinned Arabic narration and run independent audio gates
+        run: python .github/scripts/tiny_voca_health_probe.py
 
       - name: Record exact output hashes
-        run: sha256sum output/YHS_CO_HEATER_piper_clartts_segmented_v2.wav dependency-lock.txt > evidence/sha256sums.txt
+        if: success()
+        run: sha256sum output/YHS_CO_HEATER_tiny_voca_arabic_v2_1_am6_v1.wav dependency-lock.txt > evidence/sha256sums.txt
 
       - name: Retain candidate and hash-bound evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: piper-clartts-segmented-arabic-co-heater-v2
+          name: tiny-voca-arabic-v2-1-am6-co-heater-v1
           path: |
-            output/YHS_CO_HEATER_piper_clartts_segmented_v2.wav
+            output/YHS_CO_HEATER_tiny_voca_arabic_v2_1_am6_v1.wav
             evidence/
             dependency-lock.txt
           if-no-files-found: error
