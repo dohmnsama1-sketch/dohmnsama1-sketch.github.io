@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-03",
+  "today_riyadh": "2026-12-04",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -11,7 +11,7 @@
       "board": "Freelance Client Tracker & CRM",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 5,
+      "items_in_feed": 6,
       "url": "https://dohmnsama1-sketch.github.io/feeds/freelance-client-tracker-crm.xml"
     },
     "freelance-business-systems-templates": {
@@ -81,7 +81,7 @@
       "board": "Habit Tracker Ideas",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 2,
+      "items_in_feed": 3,
       "url": "https://dohmnsama1-sketch.github.io/feeds/habit-tracker-ideas.xml"
     },
     "freelancer-profit-scope-management": {
@@ -116,7 +116,7 @@
       "board": "Large Print Puzzle Books",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 16,
+      "items_in_feed": 17,
       "url": "https://dohmnsama1-sketch.github.io/feeds/large-print-puzzle-books.xml"
     }
   }
