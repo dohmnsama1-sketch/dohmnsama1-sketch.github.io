@@ -65,10 +65,33 @@ jobs:
               sf.write('candidate_audio/'+name+'.wav',audio,24000)
               print(name,'samples',len(audio),'rms',rms)
           PY
+      - name: Independent offline ASR acceptance (candidate only)
+        shell: bash
+        run: |
+          python -m pip install 'faster-whisper==1.1.1'
+          python - <<'PY'
+          import json, pathlib, hashlib, wave
+          from faster_whisper import WhisperModel
+          from huggingface_hub import HfApi, snapshot_download
+          repo = 'Systran/faster-whisper-small'
+          revision = HfApi().model_info(repo).sha
+          model_path = snapshot_download(repo, revision=revision)
+          model = WhisperModel(model_path, device='cpu', compute_type='int8', local_files_only=True)
+          results = []
+          for p in sorted(pathlib.Path('candidate_audio').glob('*.wav')):
+              segments, info = model.transcribe(str(p), language='ar', beam_size=5, vad_filter=True)
+              rows = [{'start':s.start,'end':s.end,'text':s.text} for s in segments]
+              with wave.open(str(p)) as w:
+                  seconds = w.getnframes()/w.getframerate()
+              results.append({'file':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'duration':seconds,'segments':rows,'state':'TRANSCRIBED_NOT_RELEASE_APPROVED'})
+          pathlib.Path('candidate_audio/asr-evidence.json').write_text(json.dumps({'model':repo,'revision':revision,'results':results},ensure_ascii=False,indent=2))
+          if not results or any(not r['segments'] for r in results):
+              raise RuntimeError('Missing independent transcription')
+          PY
       - name: Preserve WAV evidence for actual review
         uses: actions/upload-artifact@v4
         with:
           name: Nabra-TTS-Arabic-probe
-          path: candidate_audio/*.wav
+          path: candidate_audio/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
