@@ -75,8 +75,8 @@ from silma_tts.api import SilmaTTS
 text = (
     "الخفقان هو إحساس بأن القلب يسرع أو يرفرف أو يتخطى نبضة. "
     "هو عرض وليس تشخيصا. "
-    "إذا لم يهدأ أو صاحبه ألم في الصدر أو ضيق في التنفس أو دوخة شديدة أو إغماء "
-    "فاطلب الإسعاف فورا ولا تقد السيارة بنفسك. "
+    "إذا لم يهدأ أو صاحبه ألم في الصدر أو ضيق في التنفس أو دوخة شديدة أو إغماء. "
+    "اطلب الإسعاف فورا. لا تقد السيارة بنفسك. "
     "إذا تكرر الخفقان أو طال فاحجز تقييما طبيا حتى إن اختفى. "
     "قد يحتاج الطبيب إلى تخطيط القلب أو جهاز مراقبة. "
     "سجل مدة النوبة وما سبقها ولا تفترض أن السبب قلق أو قهوة من دون تقييم."
@@ -106,13 +106,13 @@ tts = SilmaTTS(
     enable_normalizer=False,
     force_tashkeel=False,
 )
-out = OUT / "YHS_PALPITATIONS_silma_v1.wav"
+out = OUT / "YHS_PALPITATIONS_silma_v2.wav"
 wav, sr, _ = tts.infer(
     ref_file=str(ref),
     ref_text=ref_text,
     gen_text=text,
     file_wave=str(out),
-    seed=202612049,
+    seed=202612050,
     speed=1.0,
     normalize_numbers=False,
     force_tashkeel=False,
@@ -174,14 +174,14 @@ manifest = {
     "status": status,
     "release_authorized": False,
     "publication_attempted": False,
-    "repair_from_runs": [47290063611, 47290604705],
-    "repair_strategy": "genuinely distinct SILMA TTS fallback using the official commercial reference voice and the unchanged approved Arabic script",
+    "repair_from_runs": [47290063611, 47290604705, 47326735715],
+    "repair_strategy": "SILMA commercial-reference repair: isolated the clinically identical emergency imperative as its own sentence after r1 preserved four of five critical phrases",
     "asset": out.name,
     "sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
     "reference_voice_file": ref.name,
     "reference_voice_sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
     "commercial_reference_voice_used": True,
-    "seed": 202612049,
+    "seed": 202612050,
     "sample_rate": file_sr,
     "duration_seconds": duration,
     "rms": rms,
