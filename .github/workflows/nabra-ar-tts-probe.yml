@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p candidate_audio
           python - <<'PY'
-          import json, pathlib
+          import json, pathlib, re
           import numpy as np
           import torch
           import soundfile as sf
@@ -52,17 +52,22 @@ jobs:
           pipeline.g2p=lambda t:(clean_phonemes(g2p(t)[0]),g2p(t)[1])
           voice=torch.load(hf_hub_download(repo,voice_file,revision=revision),map_location='cpu',weights_only=True)
           scripts={
-            'YHS_PALPITATIONS_candidate':'الْخَفَقَانُ هُوَ إِحْسَاسٌ بِأَنَّ الْقَلْبَ يُسْرِعُ، أَوْ يُرَفْرِفُ، أَوْ يَتَخَطَّى نَبْضَةً. هُوَ عَرَضٌ، وَلَيْسَ تَشْخِيصًا. إِذَا لَمْ يَهْدَأْ، أَوْ صَاحَبَهُ أَلَمٌ فِي الصَّدْرِ، أَوْ ضِيقٌ فِي التَّنَفُّسِ، أَوْ دُوَخَةٌ شَدِيدَةٌ، أَوْ إِغْمَاءٌ، فَاطْلُبِ الْإِسْعَافَ فَوْرًا، وَلَا تَقُدِ السَّيَّارَةَ بِنَفْسِكَ. إِذَا تَكَرَّرَ الْخَفَقَانُ أَوْ طَالَ، فَاحْجِزْ تَقْيِيمًا طِبِّيًّا حَتَّى إِنِ اخْتَفَى. قَدْ يَحْتَاجُ الطَّبِيبُ إِلَى تَخْطِيطِ الْقَلْبِ أَوْ جِهَازِ مُرَاقَبَةٍ. سَجِّلْ مُدَّةَ النَّوْبَةِ وَمَا سَبَقَهَا، وَلَا تَفْتَرِضْ أَنَّ السَّبَبَ قَلَقٌ أَوْ قَهْوَةٌ مِنْ دُونِ تَقْيِيمٍ.'
+            'YHS_PALPITATIONS_candidate_r2':'الْخَفَقَانُ هُوَ إِحْسَاسٌ بِأَنَّ الْقَلْبَ يُسْرِعُ، أَوْ يُرَفْرِفُ، أَوْ يَتَخَطَّى نَبْضَةً. هُوَ عَرَضٌ، وَلَيْسَ تَشْخِيصًا. إِذَا لَمْ يَهْدَأْ، أَوْ صَاحَبَهُ أَلَمٌ فِي الصَّدْرِ، أَوْ ضِيقٌ فِي التَّنَفُّسِ، أَوْ دُوَخَةٌ شَدِيدَةٌ، أَوْ إِغْمَاءٌ، فَاطْلُبِ الْإِسْعَافَ فَوْرًا، وَلَا تَقُدِ السَّيَّارَةَ بِنَفْسِكَ. إِذَا تَكَرَّرَ الْخَفَقَانُ أَوْ طَالَ، فَاحْجِزْ تَقْيِيمًا طِبِّيًّا حَتَّى إِنِ اخْتَفَى. قَدْ يَحْتَاجُ الطَّبِيبُ إِلَى تَخْطِيطِ الْقَلْبِ أَوْ جِهَازِ مُرَاقَبَةٍ. سَجِّلْ مُدَّةَ النَّوْبَةِ وَمَا سَبَقَهَا، وَلَا تَفْتَرِضْ أَنَّ السَّبَبَ قَلَقٌ أَوْ قَهْوَةٌ مِنْ دُونِ تَقْيِيمٍ.'
           }
           approved={
-            'YHS_PALPITATIONS_candidate':{
+            'YHS_PALPITATIONS_candidate_r2':{
               'script':'الخفقان هو إحساس بأن القلب يسرع أو يرفرف أو يتخطى نبضة. هو عرض وليس تشخيصا. إذا لم يهدأ أو صاحبه ألم في الصدر أو ضيق في التنفس أو دوخة شديدة أو إغماء فاطلب الإسعاف فورا ولا تقد السيارة بنفسك. إذا تكرر الخفقان أو طال فاحجز تقييما طبيا حتى إن اختفى. قد يحتاج الطبيب إلى تخطيط القلب أو جهاز مراقبة. سجل مدة النوبة وما سبقها ولا تفترض أن السبب قلق أو قهوة من دون تقييم.',
               'critical_phrases':['ألم في الصدر','ضيق في التنفس','دوخة شديدة','إغماء','اطلب الإسعاف فورا']
             }
           }
           pathlib.Path('candidate_audio/approved-scripts.json').write_text(json.dumps({'content_id':'BANK-202701-PALPITATION','model_repo':repo,'model_revision':revision,'approved':approved},ensure_ascii=False,indent=2))
           for name,text in scripts.items():
-              audio=np.concatenate([a.detach().cpu().numpy() for _,_,a in pipeline(text,voice=voice,speed=1.0)]).astype(np.float32)
+              chunks=[x.strip() for x in re.split(r'[.!؟]+',text) if x.strip()]
+              rendered=[]
+              for chunk in chunks:
+                  rendered.extend(a.detach().cpu().numpy() for _,_,a in pipeline(chunk,voice=voice,speed=0.90))
+                  rendered.append(np.zeros(int(0.18*24000),dtype=np.float32))
+              audio=np.concatenate(rendered).astype(np.float32)
               rms=float(np.sqrt(np.mean(audio*audio)))
               if not np.isfinite(audio).all() or rms < 0.002:
                   raise RuntimeError('Invalid or silent output for '+name)
@@ -121,7 +126,7 @@ jobs:
       - name: Preserve WAV evidence for actual review
         uses: actions/upload-artifact@v4
         with:
-          name: Nabra-TTS-Arabic-palpitations-candidate
+          name: Nabra-TTS-Arabic-palpitations-candidate-r2
           path: candidate_audio/
           if-no-files-found: error
           retention-days: 30
