@@ -1,3 +1,4 @@
+# verifier-runtime: pytorch-resample-v2
 name: Independent Arabic Wav2Vec2 ASR Verification
 
 on:
