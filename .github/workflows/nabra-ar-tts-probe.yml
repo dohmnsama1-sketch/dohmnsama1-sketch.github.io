@@ -24,39 +24,43 @@ jobs:
           sudo apt-get install -y -qq espeak-ng
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install 'kokoro @ git+https://github.com/Oddadmix/kokoro.git@main' numpy soundfile huggingface_hub misaki camel-tools
+          python -m pip install 'kokoro @ git+https://github.com/Oddadmix/kokoro.git@df50e07df746aec0bd7a6f237752d7109ace0b3d' numpy soundfile huggingface_hub misaki camel-tools
           curl --fail --location --silent --show-error 'https://gist.githubusercontent.com/Oddadmix/dc699f7942a9516ce29d4842c7aed756/raw/827b541c892a862f9ef3b44006a6e27b100d1bdd/arabic_g2p.py' --output arabic_g2p.py
       - name: Generate bounded Arabic narrations without account secrets or platform uploads
         shell: bash
         run: |
           mkdir -p candidate_audio
           python - <<'PY'
+          import json, pathlib
           import numpy as np
           import torch
           import soundfile as sf
-          from huggingface_hub import hf_hub_download, list_repo_files
+          from huggingface_hub import hf_hub_download, list_repo_files, HfApi
           from arabic_g2p import EXTRA_SYMBOLS, clean_phonemes
           from kokoro import KModel,KPipeline
           from kokoro import pipeline as kp
           repo='oddadmix/Nabra-82M-v0.1'
-          files=list_repo_files(repo)
+          revision=HfApi().model_info(repo).sha
+          files=list_repo_files(repo,revision=revision)
           model_file=next(x for x in files if x.endswith('.pth'))
           voice_file=next(x for x in files if x.endswith('.pt'))
-          model=KModel(repo_id=repo,config=hf_hub_download(repo,'config.json'),model=hf_hub_download(repo,model_file),disable_complex=True).eval()
+          model=KModel(repo_id=repo,config=hf_hub_download(repo,'config.json',revision=revision),model=hf_hub_download(repo,model_file,revision=revision),disable_complex=True).eval()
           model.vocab.update(EXTRA_SYMBOLS)
           kp.LANG_CODES.setdefault('ar','ar')
           pipeline=KPipeline(lang_code='ar',repo_id=repo,model=model)
           g2p=pipeline.g2p
           pipeline.g2p=lambda t:(clean_phonemes(g2p(t)[0]),g2p(t)[1])
-          voice=torch.load(hf_hub_download(repo,voice_file),map_location='cpu',weights_only=True)
+          voice=torch.load(hf_hub_download(repo,voice_file,revision=revision),map_location='cpu',weights_only=True)
           scripts={
-            'YHS_priors_probe':'لِمَاذَا يَطْلُبُ طَبِيبُ الْأَشِعَّةِ صُوَرَكَ السَّابِقَةَ؟ لِأَنَّ الْمُقَارَنَةَ تُسَاعِدُ عَلَى فَهْمِ مَا تَغَيَّرَ.',
-            'Interest_rocket_probe':'كَيْفَ يَتَحَرَّكُ الصَّارُوخُ فِي الْفَضَاءِ؟ مُحَرِّكُ الصَّارُوخِ يَطْرُدُ غَازَاتٍ إِلَى الْخَلْفِ فَتَتَوَلَّدُ قُوَّةٌ إِلَى الْأَمَامِ.',
-            'YHS_HBA1C_candidate':'قَدْ لَا يَعْنِي ارْتِفَاعُ أَوِ انْخِفَاضُ السُّكَّرِ التَّرَاكُمِيِّ أَنَّ مُتَوَسِّطَ السُّكَّرِ تَغَيَّرَ فِعْلًا. فَالْفَحْصُ يَعْكِسُ ارْتِبَاطَ الْجُلُوكُوزِ بِالْهِيمُوغْلُوبِينِ خِلَالَ نَحْوِ شَهْرَيْنِ إِلَى ثَلَاثَةِ أَشْهُرٍ، لَكِنَّهُ يَعْتَمِدُ أَيْضًا عَلَى عُمْرِ كُرَيَّاتِ الدَّمِ الْحَمْرَاءِ. فَقْدُ دَمٍ حَدِيثٌ أَوِ انْحِلَالُ الدَّمِ قَدْ يُخَفِّضُ النَّتِيجَةَ زَيْفًا، وَنَقْصُ الْحَدِيدِ قَدْ يَرْفَعُهَا. كَمَا قَدْ تُؤَثِّرُ بَعْضُ أَنْوَاعِ الْهِيمُوغْلُوبِينِ أَوْ أَمْرَاضُ الْكُلَى، بِحَسَبِ الْحَالَةِ وَطَرِيقَةِ التَّحْلِيلِ. إِذَا لَمْ تَتَوَافَقِ النَّتِيجَةُ مَعَ قِيَاسَاتِ السُّكَّرِ، فَلَا تُغَيِّرْ عِلَاجَكَ بِنَفْسِكَ. نَاقِشْ مَعَ الطَّبِيبِ إِعَادَةَ الْفَحْصِ أَوِ اسْتِخْدَامَ اخْتِبَارٍ بَدِيلٍ مُنَاسِبٍ.',
-            'YHS_PRIORS_full':'لِمَاذَا يَطْلُبُ طَبِيبُ الْأَشِعَّةِ صُوَرَكَ السَّابِقَةَ؟ لِأَنَّ الْمُقَارَنَةَ تُسَاعِدُ عَلَى فَهْمِ مَا تَغَيَّرَ. قَدْ تَظْهَرُ مُلَاحَظَةٌ فِي الْفَحْصِ الْجَدِيدِ، لَكِنَّ الْفَحْصَ الْقَدِيمَ يُوَضِّحُ إِنْ كَانَتْ مَوْجُودَةً سَابِقًا. الْمُقَارَنَةُ لَا تَحُلُّ مَحَلَّ الْفَحْصِ الْحَالِيِّ، وَلَكِنَّهَا تُضِيفُ مَعْلُومَاتٍ مُهِمَّةً لِلتَّقْرِيرِ. إِذَا كَانَتْ صُوَرُكَ السَّابِقَةُ فِي مَرْكَزٍ آخَرَ، فَاسْأَلْ عَنْ طَرِيقَةِ مُشَارَكَتِهَا مَعَ قِسْمِ الْأَشِعَّةِ.',
-            'YHS_MR_IMPLANT_full':"قَبْلَ الرَّنِينِ الْمَغْنَاطِيسِيِّ، أَخْبِرْ فَرِيقَ الْأَشِعَّةِ عَنْ أَيِّ جِهَازٍ أَوْ زَرْعَةٍ دَاخِلَ جِسْمِكَ. بَعْضُ الْأَجْهِزَةِ يُمْكِنُ فَحْصُهَا بِالرَّنِينِ تَحْتَ شُرُوطٍ مُحَدَّدَةٍ. يَعْتَمِدُ ذَلِكَ عَلَى نَوْعِ الْجِهَازِ وَالشَّرِكَةِ وَالطِّرَازِ. أَحْضِرْ بِطَاقَةَ الْجِهَازِ أَوْ تَقْرِيرَ الْعَمَلِيَّةِ إِنْ وُجِدَ. لَا تَحْكُمْ وَحْدَكَ بِأَنَّ الزَّرْعَةَ آمِنَةٌ أَوْ غَيْرُ آمِنَةٍ. فَرِيقُ الْأَشِعَّةِ يُرَاجِعُ تَعْلِيمَاتِ السَّلَامَةِ.",
-            'YHS_CONTRAST_full':"هَلْ صِبْغَةُ الْأَشِعَّةِ الْمَقْطَعِيَّةِ هِيَ نَفْسُهَا صِبْغَةُ الرَّنِينِ؟ لَا. النَّوْعُ يَخْتَلِفُ حَسَبَ الْفَحْصِ. إِذَا حَدَثَ لَكَ تَفَاعُلٌ سَابِقٌ، فَأَخْبِرْ فَرِيقَ الْأَشِعَّةِ بِنَوْعِ الْفَحْصِ وَمَا حَدَثَ. قَدْ يَتِمُّ التَّصْوِيرُ مِنْ دُونِ صِبْغَةٍ. الْقَرَارُ يَعْتَمِدُ عَلَى الْحَاجَةِ الطِّبِّيَّةِ وَتَقْيِيمِ فَرِيقِ الْأَشِعَّةِ."
+            'YHS_PALPITATIONS_candidate':'الْخَفَقَانُ هُوَ إِحْسَاسٌ بِأَنَّ الْقَلْبَ يُسْرِعُ، أَوْ يُرَفْرِفُ، أَوْ يَتَخَطَّى نَبْضَةً. هُوَ عَرَضٌ، وَلَيْسَ تَشْخِيصًا. إِذَا لَمْ يَهْدَأْ، أَوْ صَاحَبَهُ أَلَمٌ فِي الصَّدْرِ، أَوْ ضِيقٌ فِي التَّنَفُّسِ، أَوْ دُوَخَةٌ شَدِيدَةٌ، أَوْ إِغْمَاءٌ، فَاطْلُبِ الْإِسْعَافَ فَوْرًا، وَلَا تَقُدِ السَّيَّارَةَ بِنَفْسِكَ. إِذَا تَكَرَّرَ الْخَفَقَانُ أَوْ طَالَ، فَاحْجِزْ تَقْيِيمًا طِبِّيًّا حَتَّى إِنِ اخْتَفَى. قَدْ يَحْتَاجُ الطَّبِيبُ إِلَى تَخْطِيطِ الْقَلْبِ أَوْ جِهَازِ مُرَاقَبَةٍ. سَجِّلْ مُدَّةَ النَّوْبَةِ وَمَا سَبَقَهَا، وَلَا تَفْتَرِضْ أَنَّ السَّبَبَ قَلَقٌ أَوْ قَهْوَةٌ مِنْ دُونِ تَقْيِيمٍ.'
           }
+          approved={
+            'YHS_PALPITATIONS_candidate':{
+              'script':'الخفقان هو إحساس بأن القلب يسرع أو يرفرف أو يتخطى نبضة. هو عرض وليس تشخيصا. إذا لم يهدأ أو صاحبه ألم في الصدر أو ضيق في التنفس أو دوخة شديدة أو إغماء فاطلب الإسعاف فورا ولا تقد السيارة بنفسك. إذا تكرر الخفقان أو طال فاحجز تقييما طبيا حتى إن اختفى. قد يحتاج الطبيب إلى تخطيط القلب أو جهاز مراقبة. سجل مدة النوبة وما سبقها ولا تفترض أن السبب قلق أو قهوة من دون تقييم.',
+              'critical_phrases':['ألم في الصدر','ضيق في التنفس','دوخة شديدة','إغماء','اطلب الإسعاف فورا']
+            }
+          }
+          pathlib.Path('candidate_audio/approved-scripts.json').write_text(json.dumps({'content_id':'BANK-202701-PALPITATION','model_repo':repo,'model_revision':revision,'approved':approved},ensure_ascii=False,indent=2))
           for name,text in scripts.items():
               audio=np.concatenate([a.detach().cpu().numpy() for _,_,a in pipeline(text,voice=voice,speed=1.0)]).astype(np.float32)
               rms=float(np.sqrt(np.mean(audio*audio)))
@@ -70,9 +74,25 @@ jobs:
         run: |
           python -m pip install 'faster-whisper==1.1.1'
           python - <<'PY'
-          import json, pathlib, hashlib, wave
+          import json, pathlib, hashlib, wave, re, unicodedata
+          import numpy as np
+          import soundfile as sf
           from faster_whisper import WhisperModel
           from huggingface_hub import HfApi, snapshot_download
+          def norm(text):
+              text=''.join(c for c in unicodedata.normalize('NFD',text) if unicodedata.category(c)!='Mn')
+              text=re.sub(r'[^\u0621-\u064A0-9 ]',' ',text)
+              return re.sub(r'\s+',' ',text).strip().replace('إ','ا').replace('أ','ا').replace('آ','ا').replace('ى','ي').replace('ة','ه')
+          def wer(ref,hyp):
+              r,h=norm(ref).split(),norm(hyp).split()
+              d=list(range(len(h)+1))
+              for i,x in enumerate(r,1):
+                  nd=[i]+[0]*len(h)
+                  for j,y in enumerate(h,1):
+                      nd[j]=min(nd[j-1]+1,d[j]+1,d[j-1]+(x!=y))
+                  d=nd
+              return d[-1]/max(1,len(r))
+          meta=json.loads(pathlib.Path('candidate_audio/approved-scripts.json').read_text())
           repo = 'Systran/faster-whisper-small'
           revision = HfApi().model_info(repo).sha
           model_path = snapshot_download(repo, revision=revision)
@@ -81,17 +101,27 @@ jobs:
           for p in sorted(pathlib.Path('candidate_audio').glob('*.wav')):
               segments, info = model.transcribe(str(p), language='ar', beam_size=5, vad_filter=True)
               rows = [{'start':s.start,'end':s.end,'text':s.text} for s in segments]
+              transcript=' '.join(x['text'] for x in rows)
+              approved=meta['approved'][p.stem]
+              audio,sr=sf.read(p,dtype='float32')
+              if audio.ndim>1: audio=np.mean(audio,axis=1)
+              rms=float(np.sqrt(np.mean(audio*audio)))
+              clipping=float(np.mean(np.abs(audio)>=0.999))
+              silence=float(np.mean(np.abs(audio)<0.005))
+              failed=[q for q in approved['critical_phrases'] if norm(q) not in norm(transcript)]
+              score=wer(approved['script'],transcript)
+              passed=(score<=0.12 and not failed and rms>=0.01 and clipping<0.001 and silence<0.45)
               with wave.open(str(p)) as w:
                   seconds = w.getnframes()/w.getframerate()
-              results.append({'file':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'duration':seconds,'segments':rows,'state':'TRANSCRIBED_NOT_RELEASE_APPROVED'})
-          pathlib.Path('candidate_audio/asr-evidence.json').write_text(json.dumps({'model':repo,'revision':revision,'results':results},ensure_ascii=False,indent=2))
+              results.append({'file':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'duration':seconds,'segments':rows,'approved_script':approved['script'],'transcript':transcript,'wer':score,'failed_critical_phrases':failed,'critical_phrase_pass':not failed,'signal':{'sample_rate':sr,'rms':rms,'clipping_fraction':clipping,'silence_fraction':silence},'audio_acceptance':passed,'state':'AUDIO_QA_CANDIDATE_PASS_NOT_RELEASE_APPROVED' if passed else 'AUDIO_QA_HOLD'})
+          pathlib.Path('candidate_audio/asr-evidence.json').write_text(json.dumps({'content_id':meta['content_id'],'tts_model':meta['model_repo'],'tts_revision':meta['model_revision'],'asr_model':repo,'asr_revision':revision,'results':results},ensure_ascii=False,indent=2))
           if not results or any(not r['segments'] for r in results):
               raise RuntimeError('Missing independent transcription')
           PY
       - name: Preserve WAV evidence for actual review
         uses: actions/upload-artifact@v4
         with:
-          name: Nabra-TTS-Arabic-probe
+          name: Nabra-TTS-Arabic-palpitations-candidate
           path: candidate_audio/
           if-no-files-found: error
           retention-days: 30
