@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
 import unicodedata
 
 import numpy as np
@@ -64,15 +63,21 @@ readme = (model_dir / "README.md").read_text(encoding="utf-8")
 if "apache-2.0" not in readme.lower():
     raise RuntimeError("Pinned model card does not establish Apache-2.0")
 
-resampled = ROOT / "input-16k-mono.wav"
-subprocess.run([
-    "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
-    "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(resampled)
-], check=True)
-
-audio, sample_rate = sf.read(resampled, dtype="float32")
-if sample_rate != 16000 or audio.ndim != 1 or not np.isfinite(audio).all():
-    raise RuntimeError("Invalid resampled input")
+audio, sample_rate = sf.read(source, dtype="float32")
+if audio.ndim == 2:
+    audio = audio.mean(axis=1)
+if audio.ndim != 1 or not np.isfinite(audio).all() or sample_rate <= 0:
+    raise RuntimeError("Invalid source audio")
+if sample_rate != 16000:
+    waveform = torch.from_numpy(audio).view(1, 1, -1)
+    target_length = round(audio.shape[0] * 16000 / sample_rate)
+    waveform = torch.nn.functional.interpolate(
+        waveform, size=target_length, mode="linear", align_corners=False
+    )
+    audio = waveform.view(-1).numpy().astype(np.float32)
+sample_rate = 16000
+if audio.ndim != 1 or not np.isfinite(audio).all():
+    raise RuntimeError("Invalid in-memory 16 kHz mono audio")
 
 processor = AutoProcessor.from_pretrained(model_dir, local_files_only=True)
 model = AutoModelForCTC.from_pretrained(model_dir, local_files_only=True)
