@@ -73,17 +73,21 @@ snapshot_download(
 from silma_tts.api import SilmaTTS
 
 text = (
-    "أول أكسيد الكربون غاز لا لون له ولا رائحة. "
-    "قد يتجمع عند احتراق الغاز أو الفحم أو الحطب في مكان مغلق. "
-    "الصداع والدوار والغثيان والارتباك قد تكون علامات تسمم. "
-    "إذا ظهرت هذه الأعراض، غادروا المكان فورا. "
-    "اذهبوا إلى الهواء الطلق. "
-    "اتصلوا بالطوارئ واطلبوا المساعدة الطبية. "
-    "للوقاية، لا تستخدموا الفحم أو فرن الغاز للتدفئة. "
-    "اهتموا بالتهوية والصيانة. "
-    "ثبتوا كاشف أول أكسيد الكربون قرب غرف النوم."
+    "الخفقان هو إحساس بأن القلب يسرع أو يرفرف أو يتخطى نبضة. "
+    "هو عرض وليس تشخيصا. "
+    "إذا لم يهدأ أو صاحبه ألم في الصدر أو ضيق في التنفس أو دوخة شديدة أو إغماء "
+    "فاطلب الإسعاف فورا ولا تقد السيارة بنفسك. "
+    "إذا تكرر الخفقان أو طال فاحجز تقييما طبيا حتى إن اختفى. "
+    "قد يحتاج الطبيب إلى تخطيط القلب أو جهاز مراقبة. "
+    "سجل مدة النوبة وما سبقها ولا تفترض أن السبب قلق أو قهوة من دون تقييم."
 )
-critical = "غادروا المكان فورا اذهبوا إلى الهواء الطلق اتصلوا بالطوارئ واطلبوا المساعدة الطبية"
+critical_phrases = [
+    "ألم في الصدر",
+    "ضيق في التنفس",
+    "دوخة شديدة",
+    "إغماء",
+    "اطلب الإسعاف فورا",
+]
 ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
 if not ref.is_file() or ref.stat().st_size == 0:
     raise RuntimeError("Commercial reference voice is missing")
@@ -102,13 +106,13 @@ tts = SilmaTTS(
     enable_normalizer=False,
     force_tashkeel=False,
 )
-out = OUT / "YHS_CO_HEATER_silma_v2.wav"
+out = OUT / "YHS_PALPITATIONS_silma_v1.wav"
 wav, sr, _ = tts.infer(
     ref_file=str(ref),
     ref_text=ref_text,
     gen_text=text,
     file_wave=str(out),
-    seed=202612032,
+    seed=202612049,
     speed=1.0,
     normalize_numbers=False,
     force_tashkeel=False,
@@ -149,7 +153,8 @@ silence = float(np.mean(np.abs(mono) < 0.003))
 wps = len(observed_words) / max(duration, 0.001)
 mean_prob = float(sum(probs) / max(1, len(probs)))
 low_conf = float(sum(p < 0.65 for p in probs) / max(1, len(probs)))
-critical_pass = norm(critical) in norm(transcript)
+failed_critical_phrases = [p for p in critical_phrases if norm(p) not in norm(transcript)]
+critical_pass = not failed_critical_phrases
 signal_pass = (
     6 <= duration <= 60
     and rms >= 0.01
@@ -157,26 +162,26 @@ signal_pass = (
     and silence <= 0.45
     and 1.0 <= wps <= 4.5
 )
-asr_pass = wer <= 0.15 and critical_pass and mean_prob >= 0.80 and low_conf <= 0.10
+asr_pass = wer <= 0.12 and critical_pass and mean_prob >= 0.80 and low_conf <= 0.10
 status = "AUDIO_QA_PASS" if signal_pass and asr_pass else "HOLD"
 
 manifest = {
-    "content_id": "BANK-202612-CO-HEATER",
+    "content_id": "BANK-202701-PALPITATION",
     "medical_sources": [
-        "https://www.cdc.gov/carbon-monoxide/about/index.html",
-        "https://www.moh.gov.sa/healthawareness/educationalcontent/publichealth/pages/heating-inside-house.aspx",
+        "https://www.heart.org/en/news/2026/02/09/how-serious-are-heart-palpitations-causes-symptoms-and-when-to-worry",
+        "https://www.nhs.uk/symptoms/heart-palpitations/",
     ],
     "status": status,
     "release_authorized": False,
     "publication_attempted": False,
-    "repair_from_run_id": 47066988831,
-    "repair_strategy": "short standalone emergency imperatives and simplified unvowelled Arabic",
+    "repair_from_runs": [47290063611, 47290604705],
+    "repair_strategy": "genuinely distinct SILMA TTS fallback using the official commercial reference voice and the unchanged approved Arabic script",
     "asset": out.name,
     "sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
     "reference_voice_file": ref.name,
     "reference_voice_sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
     "commercial_reference_voice_used": True,
-    "seed": 202612032,
+    "seed": 202612049,
     "sample_rate": file_sr,
     "duration_seconds": duration,
     "rms": rms,
@@ -184,7 +189,8 @@ manifest = {
     "silence_fraction": silence,
     "words_per_second": wps,
     "wer": wer,
-    "critical_phrase": critical,
+    "critical_phrases": critical_phrases,
+    "failed_critical_phrases": failed_critical_phrases,
     "critical_phrase_pass": critical_pass,
     "mean_word_probability": mean_prob,
     "low_confidence_fraction": low_conf,
