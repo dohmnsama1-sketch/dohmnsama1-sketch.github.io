@@ -1,0 +1,142 @@
+name: Health palpitations real filmed revision
+on:
+  push:
+    paths:
+      - '.github/workflows/health-palpitations-real-footage-20261205.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: health-palpitation-real-footage-20261205
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47328327159
+          name: silma-health-audio-probe
+          path: voice
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare video and independent ASR runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core
+          python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0
+      - name: Retrieve licensed genuine footage, render, and check final audio
+        run: |
+          python - <<'PY'
+          import pathlib, subprocess, json, hashlib, math, re, unicodedata
+          import concurrent.futures
+          P=pathlib.Path
+          out=P("output"); out.mkdir(exist_ok=True)
+          work=P("work");work.mkdir(exist_ok=True)
+          evidence=P("evidence");evidence.mkdir(exist_ok=True)
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def run(args):subprocess.run(args,check=True)
+          def probe(p):
+              return json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-show_streams","-of","json",str(p)]))
+          scenes = [{"start":0,"end":6.22,"ids":[8944424,7475244],"label":"Routine pulse examination","sources":["https://www.pexels.com/video/a-medical-practitioner-checking-the-pulse-rate-of-a-patient-8944424/","https://www.pexels.com/video/medical-professional-checking-pulse-7475244/"]},{"start":6.22,"end":12.7,"ids":[4352133,8460292],"label":"Illustrative clinical examination","sources":["https://www.pexels.com/video/a-doctor-checking-on-a-patient-s-breathing-4352133/","https://www.pexels.com/video/doctor-checking-a-patient-s-heart-using-a-stethoscope-8460292/"]},{"start":12.7,"end":18.64,"ids":[8943626,8943628],"label":"Emergency response personnel","sources":["https://www.pexels.com/video/paramedics-inside-the-ambulance-8943626/","https://www.pexels.com/video/paramedics-walking-out-from-the-ambulance-8943628/"]},{"start":18.64,"end":23.98,"ids":[6998081,6998078],"label":"Illustrative medical consultation","sources":["https://www.pexels.com/video/doctor-giving-a-medical-advice-to-a-patient-6998081/","https://www.pexels.com/video/a-nurse-taking-notes-at-a-clinic-6998078/"]},{"start":23.98,"end":28.76,"ids":[8311312,14939589],"label":"ECG equipment or printout; not actual case results","sources":["https://www.pexels.com/video/an-electrocardiogram-machine-8311312/","https://www.pexels.com/video/ecg-result-14939589/"]},{"start":28.76,"end":35.789,"ids":[5998403,8375440],"label":"Clinician recording medical history","sources":["https://www.pexels.com/video/a-lady-doctor-writing-on-a-medical-record-5998403/","https://www.pexels.com/video/a-doctor-writing-on-the-paper-while-sitting-8375440/"]}]
+          cues = [[0.04,4.16,"الخفقان هو إحساس بأن القلب\\Nيسرع أو يرفرف أو يتخطى نبضة."],[4.58,6.22,"هو عرض وليس تشخيصًا."],[7.26,12.6,"إذا لم يهدأ أو صاحبه ألم في الصدر\\Nأو ضيق في التنفس أو دوخة شديدة"],[12.7,15.34,"أو إغماء، اطلب الإسعاف فورًا."],[15.96,17.6,"لا تقد السيارة بنفسك."],[18.64,23.38,"إذا تكرر الخفقان أو طال، فاحجز\\Nتقييمًا طبيًا حتى إن اختفى."],[23.98,27.64,"قد يحتاج الطبيب إلى تخطيط\\Nالقلب أو جهاز مراقبة."],[28.76,34.66,"سجّل مدة النوبة وما سبقها، ولا تفترض\\Nأن السبب قلق أو قهوة من دون تقييم."]]
+          voice_candidates=list(P("voice").rglob("YHS_PALPITATIONS_silma_v2.wav"))
+          assert len(voice_candidates)==1, "Original approved narration missing"
+          voice=voice_candidates[0]
+          assert sha(voice)=="21ae8346792b7e9701cbeffa848d44665da8d4d81a5c8e0e9a2d173ead5e80cd", "Narration SHA mismatch"
+          def acquire(item):
+              i,scene=item
+              need=scene["end"]-scene["start"]
+              attempts=[]
+              for id,page in zip(scene["ids"],scene["sources"]):
+                  clip=work/f"{id}.mp4"
+                  url=f"https://www.pexels.com/download/video/{id}/"
+                  try:
+                      run(["curl","--fail","--location","--silent","--show-error","--max-time","90","--max-filesize","150000000","--output",str(clip),url])
+                      data=probe(clip);v=next(s for s in data["streams"] if s["codec_type"]=="video")
+                      dur=float(data["format"]["duration"])
+                      if dur+0.01<need:raise ValueError(f"Clip too short: {dur}")
+                      seg=work/f"seg-{i:02d}.mp4"
+                      # Retain the full subject framing; landscape gets a defocused video background.
+                      filt="[0:v]split=2[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.13[bg];[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v]"
+                      run(["ffmpeg","-v","error","-y","-i",str(clip),"-filter_complex",filt,"-map","[v]","-an","-t",str(need),"-c:v","libx264","-preset","fast","-crf","19","-threads","2",str(seg)])
+                      rec={"scene":i,"start":scene["start"],"end":scene["end"],"source_id":id,"source_page":page,"official_download":url,"license":"https://www.pexels.com/license/","description":scene["label"],"source_sha256":sha(clip),"source_duration":dur,"source_width":v["width"],"source_height":v["height"],"source_audio_discarded":True,"attempts":attempts}
+                      return rec
+                  except Exception as e:
+                      attempts.append({"id":id,"failure":str(e)[:300]})
+                      clip.unlink(missing_ok=True)
+              return {"scene":i,"status":"HOLD_MISSING_FOOTAGE","attempts":attempts}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool: recs=list(pool.map(acquire,enumerate(scenes)))
+          (evidence/"footage-sources.json").write_text(json.dumps(recs,ensure_ascii=False,indent=2))
+          assert all("source_sha256" in r for r in recs),"Required genuine footage unavailable; no render"
+          concat=work/"concat.txt"
+          concat.write_text("\n".join("file 'seg-%02d.mp4'"%i for i in range(len(scenes)))+"\n")
+          def timecode(t):
+              n=round(t*100);return f"{n//360000}:{n//6000%60:02d}:{n//100%60:02d}.{n%100:02d}"
+          ass="""[Script Info]
+          ScriptType: v4.00+
+          PlayResX: 1080
+          PlayResY: 1920
+          WrapStyle: 2
+          ScaledBorderAndShadow: yes
+          [V4+ Styles]
+          Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+          Style: Caption,Noto Sans Arabic,54,&H00FFFFFF,&H00FFFFFF,&H000C1727,&H000C1727,-1,0,0,0,100,100,0,0,3,12,0,2,72,128,310,1
+          Style: Title,Noto Sans Arabic,68,&H00FFFFFF,&H00FFFFFF,&H00162435,&H00162435,-1,0,0,0,100,100,0,0,3,12,0,8,64,64,112,1
+          Style: Label,Noto Sans Arabic,34,&H00FFFFFF,&H00FFFFFF,&H00202D3D,&H00202D3D,0,0,0,0,100,100,0,0,3,8,0,8,64,64,235,1
+          [Events]
+          Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+          """
+          ass+="Dialogue: 0,0:00:00.00,0:00:35.79,Label,,0,0,0,,مشاهد توضيحية — ليست حالة مريض بعينه\n"
+          ass+="Dialogue: 0,0:00:00.00,0:00:06.22,Title,,0,0,0,,الخفقان: متى يصبح طارئًا؟\n"
+          for a,b,t in cues:
+              ass+=f"Dialogue: 1,{timecode(a)},{timecode(b)},Caption,,0,0,0,,{t}\n"
+          (work/"captions.ass").write_text(ass)
+          final=out/"YHS-PALPITATIONS-20261205-real-footage-candidate.mp4"
+          run(["ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",str(concat),"-i",str(voice),"-vf","ass=work/captions.ass","-map","0:v:0","-map","1:a:0","-c:v","libx264","-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-ac","1","-ar","48000","-movflags","+faststart","-shortest",str(final)])
+          run(["ffmpeg","-v","error","-xerror","-i",str(final),"-f","null","-"])
+          decoded=work/"final-audio.wav"
+          run(["ffmpeg","-v","error","-y","-i",str(final),"-vn","-ac","1","-ar","16000","-c:a","pcm_s16le",str(decoded)])
+          from faster_whisper import WhisperModel
+          from huggingface_hub import HfApi,snapshot_download
+          repo="Systran/faster-whisper-small"
+          rev=HfApi().model_info(repo).sha
+          model=WhisperModel(snapshot_download(repo,revision=rev),device="cpu",compute_type="int8",local_files_only=True)
+          segs,_=model.transcribe(str(decoded),language="ar",beam_size=5,vad_filter=True,word_timestamps=True)
+          rows=[{"start":s.start,"end":s.end,"text":s.text} for s in segs]
+          transcript=" ".join(s["text"] for s in rows)
+          def norm(t):
+              t=t.replace("\\N"," ")
+              t="".join(c for c in unicodedata.normalize("NFD",t) if unicodedata.category(c)!="Mn")
+              return " ".join(re.sub(r"[^\u0621-\u064A0-9 ]"," ",t).replace("ى","ي").replace("ة","ه").split())
+          approved=" ".join(t for _,_,t in cues)
+          a,b=norm(approved).split(),norm(transcript).split()
+          dp=list(range(len(b)+1))
+          for i,x in enumerate(a,1):
+              nd=[i]
+              for j,y in enumerate(b,1):nd.append(min(nd[-1]+1,dp[j]+1,dp[j-1]+(x!=y)))
+              dp=nd
+          wer=dp[-1]/len(a)
+          critical=["ألم في الصدر","ضيق في التنفس","دوخة شديدة","إغماء","اطلب الإسعاف فورا","لا تقد السيارة بنفسك"]
+          missing=[p for p in critical if norm(p) not in norm(transcript)]
+          meta=probe(final)
+          result={"sha256":sha(final),"bytes":final.stat().st_size,"voice_source_sha256":sha(voice),"full_decode":True,"audio_only_approved_narration":True,"source_music_muted":True,"asr_revision":rev,"transcript":transcript,"wer":wer,"missing_critical":missing,"segments":rows,"duration":meta["format"]["duration"],"status":"CANDIDATE_VISUAL_REVIEW_REQUIRED" if wer<=.12 and not missing else "HOLD_AUDIO","visual_review_pending":True,"publication_attempted":False}
+          (evidence/"final-qa.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
+          run(["ffmpeg","-v","error","-y","-i",str(final),"-vf","fps=1/4,scale=270:480,tile=3x3","-frames:v","1",str(evidence/"contact-sheet.jpg")])
+          (evidence/"captions.ass").write_text(ass)
+          print(json.dumps(result,ensure_ascii=False))
+          
+          PY
+      - name: Preserve rendered revision and evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-PALPITATIONS-real-footage-20261205
+          path: |
+            output/
+            evidence/
+          if-no-files-found: warn
+          retention-days: 7
