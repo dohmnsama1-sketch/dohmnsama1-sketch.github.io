@@ -1,0 +1,353 @@
+name: Interest Geneva - isolated no-spend production
+on:
+  push:
+    paths:
+      - '.github/workflows/interest-geneva-production-20261205.yml'
+permissions:
+  contents: read
+concurrency:
+  group: interest-geneva-20261205
+  cancel-in-progress: false
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SILMA_CODE_COMMIT: 409fb713514bad72613993258012aecc3ae67785
+      SILMA_MODEL_REV: 226dd7a65cadf51f9a6dbe3953fc89003b3844d5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install previously verified pinned SILMA runtime
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1 fonts-noto-core
+          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
+          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
+          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
+          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./silma-tts
+          python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1 Pillow==11.3.0
+          mkdir -p output evidence model-cache
+          python -m pip freeze > evidence/pip-freeze.txt
+          cp silma-tts/LICENSE evidence/SILMA-code-license.txt
+          cp silma-tts/README.md evidence/SILMA-upstream-README.md
+      - name: Produce independently audited voice and original animated MP4
+        run: |
+          python - <<'PY'
+          from __future__ import annotations
+          
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import unicodedata
+          
+          import numpy as np
+          import soundfile as sf
+          from faster_whisper import WhisperModel
+          from huggingface_hub import model_info, snapshot_download
+          
+          SILMA_REV = os.environ["SILMA_MODEL_REV"]
+          ROOT = Path.cwd()
+          OUT = ROOT / "output"
+          EVIDENCE = ROOT / "evidence"
+          CACHE = ROOT / "model-cache"
+          OUT.mkdir(exist_ok=True)
+          EVIDENCE.mkdir(exist_ok=True)
+          CACHE.mkdir(exist_ok=True)
+          
+          # Patch the pinned upstream implementation so caller-supplied, pinned local
+          # model files are honored. Abort if the exact pinned source no longer matches.
+          api_path = ROOT / "silma-tts/src/silma_tts/api.py"
+          source = api_path.read_text()
+          old_ckpt = '''        ckpt_file = str(
+                      cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
+                  )
+          '''
+          new_ckpt = '''        if not ckpt_file:
+                      ckpt_file = str(
+                          cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
+                      )
+          '''
+          old_vocab = '''        vocab_file = str(
+                      cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
+                  )
+          '''
+          new_vocab = '''        if not vocab_file:
+                      vocab_file = str(
+                          cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
+                      )
+          '''
+          if old_ckpt not in source or old_vocab not in source:
+              raise RuntimeError("Pinned SILMA API source did not match the expected patch guards")
+          api_path.write_text(source.replace(old_ckpt, new_ckpt).replace(old_vocab, new_vocab))
+          
+          silma_dir = CACHE / "silma"
+          vocos_dir = CACHE / "vocos"
+          asr_dir = CACHE / "asr"
+          snapshot_download(
+              "silma-ai/silma-tts",
+              revision=SILMA_REV,
+              allow_patterns=["model.pt", "vocab.txt", "config.yaml"],
+              local_dir=silma_dir,
+          )
+          vocos_rev = model_info("charactr/vocos-mel-24khz").sha
+          snapshot_download(
+              "charactr/vocos-mel-24khz",
+              revision=vocos_rev,
+              allow_patterns=["config.yaml", "pytorch_model.bin"],
+              local_dir=vocos_dir,
+          )
+          asr_rev = "536b0662742c02347bc0e980a01041f333bce120"
+          snapshot_download(
+              "Systran/faster-whisper-small",
+              revision=asr_rev,
+              local_dir=asr_dir,
+          )
+          
+          from silma_tts.api import SilmaTTS
+          
+          text = "كيف تدور آلة باستمرار بينما تتوقف عجلة أخرى كل بضع لحظات؟ السر في آلية جنيف. لاحظ الذراع البرتقالي، فهو يدور بسرعة ثابتة. عندما يدخل المسمار في أحد الشقوق، يدفع العجلة الزرقاء فتتحرك ربع دورة. ثم يخرج المسمار، فتتوقف العجلة بينما يواصل الذراع الدوران. بعد دورة كاملة للذراع، يعود المسمار إلى الشق التالي ويكرر الحركة. بهذه الطريقة تتحول الحركة المستمرة إلى خطوات متقطعة. تستعمل هذه الفكرة في آلات تحتاج إلى نقل القطع بين محطات متتابعة. هذا نموذج حركي مبسط، وليس تصويرا لآلة حقيقية."
+          critical_phrases = ["آلية جنيف","ربع دورة","تتوقف العجلة","خطوات متقطعة","نموذج حركي"]
+          ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
+          if not ref.is_file() or ref.stat().st_size == 0:
+              raise RuntimeError("Commercial reference voice is missing")
+          
+          asr = WhisperModel(str(asr_dir), device="cpu", compute_type="int8")
+          segments, _ = asr.transcribe(str(ref), language="ar", beam_size=5, vad_filter=True)
+          ref_text = " ".join(s.text.strip() for s in segments).strip()
+          if not ref_text:
+              raise RuntimeError("Commercial reference voice transcription is empty")
+          
+          tts = SilmaTTS(
+              ckpt_file=str(silma_dir / "model.pt"),
+              vocab_file=str(silma_dir / "vocab.txt"),
+              vocoder_local_path=str(vocos_dir),
+              device="cpu",
+              enable_normalizer=False,
+              force_tashkeel=False,
+          )
+          out = OUT / "Interest_GENEVA_silma_v1.wav"
+          wav, sr, _ = tts.infer(
+              ref_file=str(ref),
+              ref_text=ref_text,
+              gen_text=text,
+              file_wave=str(out),
+              seed=202612051,
+              speed=1.0,
+              normalize_numbers=False,
+              force_tashkeel=False,
+          )
+          data, file_sr = sf.read(out, dtype="float32")
+          if file_sr != sr or data.size == 0 or not np.isfinite(data).all():
+              raise RuntimeError("Invalid SILMA output WAV")
+          
+          segments, _ = asr.transcribe(
+              str(out), language="ar", beam_size=5, vad_filter=True, word_timestamps=True
+          )
+          segments = list(segments)
+          transcript = " ".join(s.text.strip() for s in segments).strip()
+          words = [w for s in segments for w in (s.words or [])]
+          probs = [float(w.probability) for w in words if w.probability is not None]
+          
+          marks = dict.fromkeys(map(ord, "ًٌٍَُِّْـ"), None)
+          def norm(value: str) -> str:
+              value = unicodedata.normalize("NFKC", value).translate(marks)
+              value = re.sub(r"[^\u0600-\u06FF0-9 ]+", " ", value)
+              return " ".join(value.split())
+          
+          reference_words = norm(text).split()
+          observed_words = norm(transcript).split()
+          previous = list(range(len(observed_words) + 1))
+          for i, left in enumerate(reference_words, 1):
+              current = [i]
+              for j, right in enumerate(observed_words, 1):
+                  current.append(min(current[-1] + 1, previous[j] + 1, previous[j - 1] + (left != right)))
+              previous = current
+          wer = previous[-1] / max(1, len(reference_words))
+          
+          mono = data.mean(axis=1) if data.ndim == 2 else data
+          duration = len(mono) / float(file_sr)
+          rms = float(np.sqrt(np.mean(mono * mono)))
+          clipping = float(np.mean(np.abs(mono) >= 0.999))
+          silence = float(np.mean(np.abs(mono) < 0.003))
+          wps = len(observed_words) / max(duration, 0.001)
+          mean_prob = float(sum(probs) / max(1, len(probs)))
+          low_conf = float(sum(p < 0.65 for p in probs) / max(1, len(probs)))
+          failed_critical_phrases = [p for p in critical_phrases if norm(p) not in norm(transcript)]
+          critical_pass = not failed_critical_phrases
+          signal_pass = (
+              30 <= duration <= 150
+              and rms >= 0.01
+              and clipping <= 0.001
+              and silence <= 0.45
+              and 1.0 <= wps <= 4.5
+          )
+          asr_pass = wer <= 0.12 and critical_pass and mean_prob >= 0.80 and low_conf <= 0.10
+          status = "AUDIO_QA_PASS" if signal_pass and asr_pass else "HOLD"
+          
+          manifest = {
+              "content_id": "INTEREST-GENEVA-20261205",
+              "engineering_sources": ["https://archive.nptel.ac.in/content/storage2/courses/112103174/module4/lec5/2.html","https://www.cs.cmu.edu/~rapidproto/mechanisms/chpt8.html"],
+              "status": status,
+              "release_authorized": False,
+              "publication_attempted": False,
+              "prior_nabra_test_run": 47275888674,
+              "repair_strategy": "Independent original engineering episode using proven SILMA commercial reference voice; no reuse of denied assets",
+              "asset": out.name,
+              "sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
+              "reference_voice_file": ref.name,
+              "reference_voice_sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
+              "commercial_reference_voice_used": True,
+              "seed": 202612051,
+              "sample_rate": file_sr,
+              "duration_seconds": duration,
+              "rms": rms,
+              "clipping_fraction": clipping,
+              "silence_fraction": silence,
+              "words_per_second": wps,
+              "wer": wer,
+              "critical_phrases": critical_phrases,
+              "failed_critical_phrases": failed_critical_phrases,
+              "critical_phrase_pass": critical_pass,
+              "mean_word_probability": mean_prob,
+              "low_confidence_fraction": low_conf,
+              "reference_text": text,
+              "transcript": transcript,
+              "signal_and_prosody_screen_pass": signal_pass,
+              "human_listening": False,
+              "silma_model_revision": SILMA_REV,
+              "vocos_revision": vocos_rev,
+              "asr_revision": asr_rev,
+          }
+          (EVIDENCE / "silma-qa.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+          (EVIDENCE / "revisions.json").write_text(
+              json.dumps(
+                  {
+                      "silma_code_commit": os.environ["SILMA_CODE_COMMIT"],
+                      "silma_model_revision": SILMA_REV,
+                      "vocos_revision": vocos_rev,
+                      "asr_revision": asr_rev,
+                  },
+                  indent=2,
+              )
+          )
+          print(json.dumps(manifest, ensure_ascii=False))
+          
+          # Render only a voice candidate that passes the independent initial screen.
+          if status != "AUDIO_QA_PASS":
+              raise SystemExit("Audio did not pass; preserved evidence is HOLD")
+          from difflib import SequenceMatcher
+          import math, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+          approved_words = text.split()
+          def token(s):
+              return norm(s).replace("أ","ا").replace("إ","ا").replace("آ","ا").replace("ى","ي").replace("ة","ه")
+          hyp = [token(w.word) for w in words]
+          seq = SequenceMatcher(None,[token(w) for w in approved_words],hyp,autojunk=False)
+          mapping = {}
+          for a,b,n in seq.get_matching_blocks():
+              for i in range(n):
+                  mapping[a+i]=b+i
+          if len(mapping)/len(approved_words)<0.80:
+              raise RuntimeError("Insufficient caption word alignment")
+          # Approved text only; each cue uses actual matched ASR word times.
+          cues=[]
+          for a in range(0,len(approved_words),6):
+              b=min(a+6,len(approved_words))
+              idx=[mapping[i] for i in range(a,b) if i in mapping]
+              if not idx: raise RuntimeError("Unaligned cue")
+              cues.append({"start":float(words[idx[0]].start),"end":float(words[idx[-1]].end),"text":" ".join(approved_words[a:b])})
+          (EVIDENCE/"caption-alignment.json").write_text(json.dumps(cues,ensure_ascii=False,indent=2))
+          W,H,FPS=1080,1920,30
+          bg=(12,23,39); pale=(241,246,252); muted=(161,183,200); blue=(50,153,226); orange=(249,161,54)
+          font_path="/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf"
+          regular="/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
+          f_title=ImageFont.truetype(font_path,66); f_caption=ImageFont.truetype(font_path,49); f_label=ImageFont.truetype(regular,33)
+          def ar(d,x,y,s,font,fill):
+              d.text((x,y),s,font=font,fill=fill,anchor="mm",direction="rtl",language="ar")
+          def point(x,y,r,t):
+              return (x+r*math.cos(t),y+r*math.sin(t))
+          driver=(265,820); driven=(690,820); dist=425; r=dist/math.sqrt(2); outer=r
+          final=OUT/"Interest-GENEVA-20261205-candidate.mp4"
+          cmd=["ffmpeg","-hide_banner","-loglevel","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{W}x{H}","-r",str(FPS),"-i","pipe:0","-i",str(out),"-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-ar","48000","-ac","1","-movflags","+faststart","-shortest",str(final)]
+          p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
+          base=Image.new("RGB",(W,H),bg); d=ImageDraw.Draw(base)
+          for x in range(60,W,60): d.line((x,520,x,1130),fill=(21,36,54),width=1)
+          for y in range(520,1130,60): d.line((65,y,W-65,y),fill=(21,36,54),width=1)
+          d.rounded_rectangle((65,100,1015,465),radius=28,fill=(20,38,58),outline=(39,70,93),width=2)
+          ar(d,540,185,"حركة مستمرة",f_title,pale); ar(d,540,285,"تصبح حركة متقطعة",f_title,orange); ar(d,540,390,"آلية جنيف | محاكاة هندسية أصلية",f_label,muted)
+          ar(d,265,1170,"الذراع المحرّك",f_label,orange); ar(d,690,1170,"العجلة ذات الشقوق",f_label,blue)
+          ar(d,540,1580,"نموذج تعليمي مبسط • دون موسيقى",f_label,muted)
+          ar(d,540,1655,"المصدر: NPTEL و Carnegie Mellon",f_label,muted)
+          d.rounded_rectangle((65,1240,985,1510),radius=30,fill=(22,41,62),outline=(46,77,101),width=2)
+          for n in range(math.ceil(duration*FPS)):
+              t=n/FPS; im=base.copy(); d=ImageDraw.Draw(im)
+              phase=t/4.6
+              turns=math.floor(phase); a=2*math.pi*(phase-turns)-math.pi
+              px,py=point(*driver,r,a)
+              engagement=-math.pi/4<=a<=math.pi/4
+              if a< -math.pi/4: delta=0
+              elif a>math.pi/4: delta=-math.pi/2
+              else:
+                  b=math.atan2(py-driven[1],px-driven[0])
+                  delta=(b+3*math.pi/4+math.pi)%(2*math.pi)-math.pi
+              phi=-3*math.pi/4-turns*math.pi/2+delta
+              # Crank under driven wheel; pin above it. Four open radial slots.
+              d.ellipse((driver[0]-100,driver[1]-100,driver[0]+100,driver[1]+100),fill=(105,66,31),outline=orange,width=7)
+              d.line((*driver,px,py),fill=orange,width=25)
+              cx,cy=driven
+              d.ellipse((cx-outer,cy-outer,cx+outer,cy+outer),fill=(27,101,167),outline=blue,width=9)
+              for k in range(4):
+                  b=phi+k*math.pi/2
+                  d.line((*point(cx,cy,104,b),*point(cx,cy,outer+18,b)),fill=bg,width=35)
+                  hx,hy=point(cx,cy,75,b)
+                  d.ellipse((hx-12,hy-12,hx+12,hy+12),fill=(95,190,249))
+              d.ellipse((cx-45,cy-45,cx+45,cy+45),fill=(16,48,77),outline=blue,width=5)
+              d.ellipse((px-16,py-16,px+16,py+16),fill=(255,232,180),outline=orange,width=5)
+              ar(d,540,535,"المسمار داخل الشق" if engagement else "العجلة في فترة توقف",f_label,orange if engagement else muted)
+              current=next((q for q in cues if q["start"]<=t<=q["end"]+.12),None)
+              if current:
+                  line=current["text"].split(); cut=math.ceil(len(line)/2)
+                  ar(d,525,1345," ".join(line[:cut]),f_caption,pale)
+                  if cut<len(line): ar(d,525,1435," ".join(line[cut:]),f_caption,pale)
+              d.rounded_rectangle((90,1745,990,1759),radius=7,fill=(37,56,76))
+              d.rounded_rectangle((90,1745,90+max(12,900*t/duration),1759),radius=7,fill=orange)
+              p.stdin.write(im.tobytes())
+          p.stdin.close()
+          if p.wait()!=0: raise RuntimeError("FFmpeg render failed")
+          subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(final),"-f","null","-"],check=True)
+          decoded=OUT/"exact-final-aac-decoded.wav"
+          subprocess.run(["ffmpeg","-v","error","-y","-i",str(final),"-vn","-ac","1","-ar","16000","-c:a","pcm_s16le",str(decoded)],check=True)
+          final_segments,_=asr.transcribe(str(decoded),language="ar",beam_size=5,vad_filter=True,word_timestamps=True)
+          final_segments=list(final_segments)
+          final_transcript=" ".join(s.text.strip() for s in final_segments)
+          aa,bb=[token(w) for w in text.split()],[token(w) for w in final_transcript.split()]
+          dp=list(range(len(bb)+1))
+          for i,x in enumerate(aa,1):
+              nd=[i]
+              for j,y in enumerate(bb,1): nd.append(min(nd[-1]+1,dp[j]+1,dp[j-1]+(x!=y)))
+              dp=nd
+          final_wer=dp[-1]/len(aa)
+          final_missing=[q for q in critical_phrases if token(q) not in token(final_transcript)]
+          final_qa={"content_id":"INTEREST-GENEVA-20261205","status":"CANDIDATE_REVIEW_REQUIRED" if final_wer<=.12 and not final_missing else "HOLD_FINAL_ASR","sha256":hashlib.sha256(final.read_bytes()).hexdigest(),"bytes":final.stat().st_size,"decoded_sha256":hashlib.sha256(decoded.read_bytes()).hexdigest(),"final_wer":final_wer,"final_transcript":final_transcript,"missing_critical_phrases":final_missing,"full_decode":True,"visuals":"original kinematic animation; simplified four-slot Geneva mechanism","music":False,"source_urls":["https://archive.nptel.ac.in/content/storage2/courses/112103174/module4/lec5/2.html","https://www.cs.cmu.edu/~rapidproto/mechanisms/chpt8.html"],"publication_attempted":False,"visual_review_pending":True,"native_release_gates_pending":True}
+          (EVIDENCE/"final-qa.json").write_text(json.dumps(final_qa,ensure_ascii=False,indent=2))
+          subprocess.run(["ffmpeg","-v","error","-y","-i",str(final),"-vf","fps=1/5,scale=270:480,tile=4x2","-frames:v","1",str(EVIDENCE/"contact.png")],check=True)
+          print(json.dumps(final_qa,ensure_ascii=False))
+          
+          PY
+      - name: Preserve actual output and QA without upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Interest-GENEVA-20261205-production-evidence
+          path: |
+            output/
+            evidence/
+          if-no-files-found: error
+          retention-days: 30
