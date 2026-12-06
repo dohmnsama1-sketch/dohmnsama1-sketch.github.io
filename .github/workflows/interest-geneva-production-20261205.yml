@@ -11,7 +11,7 @@ concurrency:
 jobs:
   produce:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       SILMA_CODE_COMMIT: 409fb713514bad72613993258012aecc3ae67785
       SILMA_MODEL_REV: 226dd7a65cadf51f9a6dbe3953fc89003b3844d5
@@ -133,16 +133,40 @@ jobs:
               force_tashkeel=False,
           )
           out = OUT / "Interest_GENEVA_silma_v1.wav"
-          wav, sr, _ = tts.infer(
-              ref_file=str(ref),
-              ref_text=ref_text,
-              gen_text=text,
-              file_wave=str(out),
-              seed=202612051,
-              speed=1.0,
-              normalize_numbers=False,
-              force_tashkeel=False,
-          )
+          # Sentence-level repair with independent ASR selection, no relaxed final gate.
+          chunks = []
+          segment_evidence = []
+          for idx, sentence in enumerate(re.split(r"(?<=[؟.!])\s+", text)):
+              candidates = []
+              for attempt in range(2):
+                  tmp = OUT / f"sentence-{idx:02d}-{attempt}.wav"
+                  _, sr, _ = tts.infer(ref_file=str(ref), ref_text=ref_text,
+                      gen_text=sentence, file_wave=str(tmp), seed=202612060+idx*2+attempt,
+                      speed=0.95 if attempt else 1.0, normalize_numbers=False, force_tashkeel=False)
+                  seg, _ = asr.transcribe(str(tmp), language="ar", beam_size=5, vad_filter=True)
+                  heard = " ".join(x.text.strip() for x in seg)
+                  def clean(v):
+                      return re.sub(r"[^\u0621-\u063a\u0641-\u064a ]", "", v).split()
+                  a,b=clean(sentence),clean(heard)
+                  dp=list(range(len(b)+1))
+                  for i,x in enumerate(a,1):
+                      nd=[i]
+                      for j,y in enumerate(b,1):
+                          nd.append(min(nd[-1]+1,dp[j]+1,dp[j-1]+(x!=y)))
+                      dp=nd
+                  score=dp[-1]/max(1,len(a))
+                  missing=sum(" ".join(clean(q)) not in " ".join(b) for q in critical_phrases if q in sentence)
+                  audio, rate=sf.read(tmp,dtype="float32")
+                  if rate!=sr or not np.isfinite(audio).all() or not audio.size:
+                      continue
+                  candidates.append((missing,score,audio,heard,attempt))
+                  if missing==0 and score<=0.12: break
+              if not candidates: raise RuntimeError("No valid sentence audio")
+              missing,score,audio,heard,attempt=min(candidates,key=lambda x:(x[0],x[1]))
+              chunks.extend([audio, np.zeros((int(sr*.16),)+audio.shape[1:],dtype=np.float32)])
+              segment_evidence.append({"sentence":sentence,"transcript":heard,"wer":score,"missing":missing,"attempt":attempt})
+              (EVIDENCE/"sentence-repair.json").write_text(json.dumps(segment_evidence,ensure_ascii=False,indent=2))
+          sf.write(out,np.concatenate(chunks),sr)
           data, file_sr = sf.read(out, dtype="float32")
           if file_sr != sr or data.size == 0 or not np.isfinite(data).all():
               raise RuntimeError("Invalid SILMA output WAV")
