@@ -8,7 +8,7 @@
     <description>New pins for the AI Productivity Tools board. Tools and books by Dodiabak Studio.</description>
     <language>en-us</language>
     <ttl>1440</ttl>
-    <lastBuildDate>Sun, 15 Nov 2026 14:05:00 +0000</lastBuildDate>
+    <lastBuildDate>Thu, 10 Dec 2026 14:05:00 +0000</lastBuildDate>
     <generator>dohmnsama1-pinterest-rss</generator>
     <atom:link href="https://dohmnsama1-sketch.github.io/feeds/ai-productivity-tools.xml" rel="self" type="application/rss+xml"/>
     <item>
@@ -30,6 +30,16 @@
       <enclosure url="https://dohmnsama1-sketch.github.io/pins/pinterest/05-toolkit-3a-before-after.jpg" type="image/jpeg" length="122500"/>
       <media:content url="https://dohmnsama1-sketch.github.io/pins/pinterest/05-toolkit-3a-before-after.jpg" type="image/jpeg" medium="image" width="1000" height="1500"/>
       <media:title>Productivity System for Freelancers: Scattered Tools vs One Toolkit</media:title>
+    </item>
+    <item>
+      <title>ChatGPT Prompts for Freelancers: Proposals, Replies and Listings</title>
+      <description>100 fill-in-the-blank AI prompts for freelancers and online sellers: proposals, client replies, listings and posts. Works with ChatGPT, Claude and Gemini. I'm the maker. Tap to see the preview, $12 instant download.</description>
+      <link>https://dohmnsama1-sketch.github.io/p/prompts/?utm_source=pinterest&amp;utm_medium=rss&amp;utm_campaign=ai-prompts-freelancers&amp;utm_content=y12-2026-12-10-prompts-2</link>
+      <guid isPermaLink="false">https://dohmnsama1-sketch.github.io/feeds/item/y12-2026-12-10-prompts-2</guid>
+      <pubDate>Thu, 10 Dec 2026 14:00:00 +0000</pubDate>
+      <enclosure url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-10-prompts-2.jpg" type="image/jpeg" length="187651"/>
+      <media:content url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-10-prompts-2.jpg" type="image/jpeg" medium="image" width="1000" height="1500"/>
+      <media:title>ChatGPT Prompts for Freelancers: Proposals, Replies and Listings</media:title>
     </item>
   </channel>
 </rss>

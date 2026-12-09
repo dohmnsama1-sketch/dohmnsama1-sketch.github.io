@@ -8,7 +8,7 @@
     <description>New pins for the Free Templates &amp; Spreadsheets board. Tools and books by Dodiabak Studio.</description>
     <language>en-us</language>
     <ttl>1440</ttl>
-    <lastBuildDate>Sun, 06 Dec 2026 14:05:00 +0000</lastBuildDate>
+    <lastBuildDate>Wed, 09 Dec 2026 14:05:00 +0000</lastBuildDate>
     <generator>dohmnsama1-pinterest-rss</generator>
     <atom:link href="https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml" rel="self" type="application/rss+xml"/>
     <item>
@@ -90,6 +90,16 @@
       <enclosure url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-06-rate-0.jpg" type="image/jpeg" length="185841"/>
       <media:content url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-06-rate-0.jpg" type="image/jpeg" medium="image" width="1000" height="1500"/>
       <media:title>Free Hourly Rate Calculator for Freelancers (Excel &amp; Sheets)</media:title>
+    </item>
+    <item>
+      <title>Free Etsy Pricing Calculator: Price Handmade Items for Real Profit</title>
+      <description>A free Etsy pricing calculator for handmade items: materials, your time and platform fees, with profit and margin on each product. Excel and Google Sheets. Not affiliated with Etsy. I'm the maker. Tap to download it free.</description>
+      <link>https://dohmnsama1-sketch.github.io/p/maker/?utm_source=pinterest&amp;utm_medium=rss&amp;utm_campaign=maker-margin-lab&amp;utm_content=y12-2026-12-09-maker-0</link>
+      <guid isPermaLink="false">https://dohmnsama1-sketch.github.io/feeds/item/y12-2026-12-09-maker-0</guid>
+      <pubDate>Wed, 09 Dec 2026 14:00:00 +0000</pubDate>
+      <enclosure url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-09-maker-0.jpg" type="image/jpeg" length="177194"/>
+      <media:content url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-09-maker-0.jpg" type="image/jpeg" medium="image" width="1000" height="1500"/>
+      <media:title>Free Etsy Pricing Calculator: Price Handmade Items for Real Profit</media:title>
     </item>
   </channel>
 </rss>

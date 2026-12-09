@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-08",
+  "today_riyadh": "2026-12-10",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -32,14 +32,14 @@
       "board": "Free Templates & Spreadsheets",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 8,
+      "items_in_feed": 9,
       "url": "https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml"
     },
     "ai-productivity-tools": {
       "board": "AI Productivity Tools",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 2,
+      "items_in_feed": 3,
       "url": "https://dohmnsama1-sketch.github.io/feeds/ai-productivity-tools.xml"
     },
     "content-creator-systems": {
@@ -67,7 +67,7 @@
       "board": "Etsy & Shopify Marketing Calendar",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 1,
+      "items_in_feed": 2,
       "url": "https://dohmnsama1-sketch.github.io/feeds/etsy-shopify-marketing-calendar.xml"
     },
     "job-search-tips-application-tracker": {
@@ -88,7 +88,7 @@
       "board": "Freelancer Profit & Scope Management",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 3,
+      "items_in_feed": 4,
       "url": "https://dohmnsama1-sketch.github.io/feeds/freelancer-profit-scope-management.xml"
     },
     "pricing-handmade-items-etsy-tips": {
@@ -116,7 +116,7 @@
       "board": "Large Print Puzzle Books",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 21,
+      "items_in_feed": 23,
       "url": "https://dohmnsama1-sketch.github.io/feeds/large-print-puzzle-books.xml"
     }
   }
