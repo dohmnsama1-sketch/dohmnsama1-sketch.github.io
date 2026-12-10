@@ -112,8 +112,8 @@ jobs:
           
           from silma_tts.api import SilmaTTS
           
-          text = "كيف تدور آلة باستمرار بينما تتوقف عجلة أخرى كل بضع لحظات؟ السر في آلية جنيف. لاحظ الذراع البرتقالي، فهو يدور بسرعة ثابتة. عندما يدخل المسمار في أحد الشقوق، يدفع العجلة الزرقاء فتتحرك ربع دورة. ثم يخرج المسمار، فتتوقف العجلة بينما يواصل الذراع الدوران. بعد دورة كاملة للذراع، يعود المسمار إلى الشق التالي ويكرر الحركة. بهذه الطريقة تتحول الحركة المستمرة إلى خطوات متقطعة. تستعمل هذه الفكرة في آلات تحتاج إلى نقل القطع بين محطات متتابعة. هذا نموذج حركي مبسط، وليس تصويرا لآلة حقيقية."
-          critical_phrases = ["آلية جنيف","ربع دورة","تتوقف العجلة","خطوات متقطعة","نموذج حركي"]
+          text = "كيف تدور آلة باستمرار وتتوقف عجلة أخرى كل بضع لحظات؟ السر هو آلية جنيف. لاحظ الجزء البرتقالي، فهو يدور بسرعة ثابتة. عندما يدخل المسمار في أحد الشقوق، يدفع العجلة الزرقاء فتتحرك ربع دورة. ثم يخرج المسمار، فتتوقف العجلة ويواصل الجزء البرتقالي الدوران. بعد دورة كاملة، يعود المسمار إلى الشق التالي ويكرر الحركة. بهذه الطريقة تتحول الحركة المستمرة إلى خطوات متقطعة. تستعمل هذه الفكرة في آلات تنقل القطع بين محطات متتابعة. هذا رسم متحرك مبسط، وليس تصويرا لآلة حقيقية."
+          critical_phrases = ["آلية جنيف","ربع دورة","تتوقف العجلة","خطوات متقطعة","رسم متحرك مبسط"]
           ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
           if not ref.is_file() or ref.stat().st_size == 0:
               raise RuntimeError("Commercial reference voice is missing")
@@ -141,7 +141,7 @@ jobs:
               for attempt in range(2):
                   tmp = OUT / f"sentence-{idx:02d}-{attempt}.wav"
                   _, sr, _ = tts.infer(ref_file=str(ref), ref_text=ref_text,
-                      gen_text=sentence, file_wave=str(tmp), seed=202612060+idx*2+attempt,
+                      gen_text=sentence, file_wave=str(tmp), seed=202612100+idx*3+attempt,
                       speed=0.95 if attempt else 1.0, normalize_numbers=False, force_tashkeel=False)
                   seg, _ = asr.transcribe(str(tmp), language="ar", beam_size=5, vad_filter=True)
                   heard = " ".join(x.text.strip() for x in seg)
@@ -306,7 +306,7 @@ jobs:
           for y in range(520,1130,60): d.line((65,y,W-65,y),fill=(21,36,54),width=1)
           d.rounded_rectangle((65,100,1015,465),radius=28,fill=(20,38,58),outline=(39,70,93),width=2)
           ar(d,540,185,"حركة مستمرة",f_title,pale); ar(d,540,285,"تصبح حركة متقطعة",f_title,orange); ar(d,540,390,"آلية جنيف | محاكاة هندسية أصلية",f_label,muted)
-          ar(d,265,1170,"الذراع المحرّك",f_label,orange); ar(d,690,1170,"العجلة ذات الشقوق",f_label,blue)
+          ar(d,265,1170,"الجزء المحرّك",f_label,orange); ar(d,690,1170,"العجلة ذات الشقوق",f_label,blue)
           ar(d,540,1580,"نموذج تعليمي مبسط • دون موسيقى",f_label,muted)
           ar(d,540,1655,"المصدر: NPTEL و Carnegie Mellon",f_label,muted)
           d.rounded_rectangle((65,1240,985,1510),radius=30,fill=(22,41,62),outline=(46,77,101),width=2)
