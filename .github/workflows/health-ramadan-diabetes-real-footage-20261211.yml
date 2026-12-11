@@ -1,5 +1,5 @@
-# audio-critical-phrase-repair: 2
-# retry-after-script-hash-guard-repair: 1
+# audio-critical-phrase-repair: 3
+# segment-repair-from-hash-verified-checkpoint: 1
 name: Health Ramadan diabetes real-footage reserve
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - '.github/workflows/health-ramadan-diabetes-real-footage-20261211.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: health-ramadan-diabetes-real-footage-20261211
   cancel-in-progress: false
@@ -16,7 +17,7 @@ env:
 jobs:
   produce_and_audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,8 +34,21 @@ jobs:
           python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e ./silma-tts
           python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1
-      - name: Generate sentence-level Arabic narration and independent ASR
-        run: python .github/scripts/silma_ramadan_diabetes_production.py
+      - name: Recover hash-verified passing audio checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p inputs/16473741420
+          curl --fail --location --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/16473741420/zip" \
+            --output inputs/16473741420.zip
+          echo "aac0fc9c8d80830ccb179966d187752e9aeb111bdf255d5f2d748e6a283dd434  inputs/16473741420.zip" | sha256sum --check
+          unzip -q inputs/16473741420.zip -d inputs/16473741420
+          echo "b4756c3d6fa9ebd45b8bf56d44aeddf9d318787c03f74267eee567824674a4a5  inputs/16473741420/output/YHS-RAMADAN-DIABETES-20261211-silma-v1.wav" | sha256sum --check
+      - name: Repair only failed Arabic phrases and run independent exact-final ASR
+        run: python .github/scripts/silma_ramadan_diabetes_segment_repair.py
       - name: Retrieve licensed genuine footage, render exact final, and audit
         run: |
           python - <<'PY'
