@@ -1,5 +1,6 @@
 # audio-critical-phrase-repair: 3
-# segment-repair-from-hash-verified-checkpoint: 1
+# segment-repair-from-hash-verified-checkpoint: 2
+# exact-final-context-gate: 1
 name: Health Ramadan diabetes real-footage reserve
 on:
   push:
