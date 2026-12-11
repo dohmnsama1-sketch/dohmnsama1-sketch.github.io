@@ -339,7 +339,9 @@ manifest = {
     "vocos_revision": vocos_revision,
     "asr_revision": asr_revision,
 }
-(EVIDENCE / "silma-v3-segment-repair-qa.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+manifest_json = json.dumps(manifest, ensure_ascii=False, indent=2)
+(EVIDENCE / "silma-v3-segment-repair-qa.json").write_text(manifest_json)
+(EVIDENCE / "silma-qa.json").write_text(manifest_json)
 print(json.dumps(manifest, ensure_ascii=False))
 if status != "AUDIO_QA_PASS":
     raise RuntimeError("Segment-repaired narration did not pass exact automated audio QA")
