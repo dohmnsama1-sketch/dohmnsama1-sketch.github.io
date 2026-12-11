@@ -1,0 +1,186 @@
+name: Health Ramadan diabetes Nabra audio reserve
+on:
+  push:
+    paths:
+      - '.github/workflows/health-ramadan-diabetes-nabra-audio-20261211.yml'
+permissions:
+  contents: read
+concurrency:
+  group: health-ramadan-diabetes-nabra-audio-20261211
+  cancel-in-progress: false
+jobs:
+  generate_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned open-source Arabic TTS and ASR
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install 'kokoro @ git+https://github.com/Oddadmix/kokoro.git@df50e07df746aec0bd7a6f237752d7109ace0b3d' numpy soundfile huggingface_hub misaki camel-tools 'faster-whisper==1.2.1'
+          curl --fail --location --silent --show-error 'https://gist.githubusercontent.com/Oddadmix/dc699f7942a9516ce29d4842c7aed756/raw/827b541c892a862f9ef3b44006a6e27b100d1bdd/arabic_g2p.py' --output arabic_g2p.py
+      - name: Generate shaped Arabic narration and independent ASR
+        run: |
+          mkdir -p output evidence
+          python - <<'PY'
+          import hashlib, json, pathlib, re, unicodedata
+          import numpy as np
+          import soundfile as sf
+          import torch
+          from huggingface_hub import hf_hub_download, list_repo_files, HfApi, snapshot_download
+          from arabic_g2p import EXTRA_SYMBOLS, clean_phonemes
+          from kokoro import KModel, KPipeline
+          from kokoro import pipeline as kp
+          from faster_whisper import WhisperModel
+
+          repo = 'oddadmix/Nabra-82M-v0.1'
+          revision = HfApi().model_info(repo).sha
+          files = list_repo_files(repo, revision=revision)
+          model_file = next(x for x in files if x.endswith('.pth'))
+          voice_file = next(x for x in files if x.endswith('.pt'))
+          model = KModel(
+              repo_id=repo,
+              config=hf_hub_download(repo, 'config.json', revision=revision),
+              model=hf_hub_download(repo, model_file, revision=revision),
+              disable_complex=True,
+          ).eval()
+          model.vocab.update(EXTRA_SYMBOLS)
+          kp.LANG_CODES.setdefault('ar', 'ar')
+          pipeline = KPipeline(lang_code='ar', repo_id=repo, model=model)
+          original_g2p = pipeline.g2p
+          pipeline.g2p = lambda text: (clean_phonemes(original_g2p(text)[0]), original_g2p(text)[1])
+          voice = torch.load(hf_hub_download(repo, voice_file, revision=revision), map_location='cpu', weights_only=True)
+
+          approved = (
+              "هل ستصوم رمضان وأنت تستخدم دواء للسكري؟ لا تغير جرعة الدواء أو توقيتها بنفسك. "
+              "فالصيام قد يسبب هبوط السكر أو ارتفاعه أو الجفاف، ويختلف الخطر حسب نوع السكري والعلاج والمضاعفات. "
+              "راجع فريقك الصحي قبل رمضان بستة إلى ثمانية أسابيع لتقييم قدرتك على الصيام، ووضع خطة شخصية للدواء وقياس السكر، ومعرفة متى يجب قطع الصيام. "
+              "قياس السكر أثناء النهار لا يفسد الصيام بحسب وزارة الصحة السعودية. "
+              "إذا شعرت بأعراض هبوط أو ارتفاع السكر أو مرض حاد، افحص السكر واتبع خطتك الطبية، ولا تواصل الصيام على حساب سلامتك."
+          )
+          expected = '4ee08df2713510f72d0006a8c964e56d355c4f26ca4b77a14af53cfdfed493a0'
+          assert hashlib.sha256(approved.encode()).hexdigest() == expected
+          chunks = [
+              "هَلْ سَتَصُومُ رَمَضَانَ وَأَنْتَ تَسْتَخْدِمُ دَوَاءً لِلسُّكَّرِي؟",
+              "لَا تُغَيِّرْ جُرْعَةَ الدَّوَاءِ أَوْ تَوْقِيتَهَا بِنَفْسِكَ.",
+              "فَالصِّيَامُ قَدْ يُسَبِّبُ هُبُوطَ السُّكَّرِ أَوِ ارْتِفَاعَهُ أَوِ الْجَفَافَ.",
+              "وَيَخْتَلِفُ الْخَطَرُ حَسَبَ نَوْعِ السُّكَّرِي وَالْعِلَاجِ وَالْمُضَاعَفَاتِ.",
+              "رَاجِعْ فَرِيقَكَ الصِّحِّيَّ قَبْلَ رَمَضَانَ بِسِتَّةِ إِلَى ثَمَانِيَةِ أَسَابِيعَ.",
+              "وَضَعْ خُطَّةً شَخْصِيَّةً لِلدَّوَاءِ وَقِيَاسِ السُّكَّرِ.",
+              "وَاعْرِفْ مَتَى يَجِبُ قَطْعُ الصِّيَامِ.",
+              "قِيَاسُ السُّكَّرِ أَثْنَاءَ النَّهَارِ لَا يُفْسِدُ الصِّيَامَ بِحَسَبِ وِزَارَةِ الصِّحَّةِ السُّعُودِيَّةِ.",
+              "إِذَا شَعَرْتَ بِأَعْرَاضِ هُبُوطِ أَوِ ارْتِفَاعِ السُّكَّرِ أَوْ مَرَضٍ حَادٍّ، فَافْحَصِ السُّكَّرَ وَاتَّبِعْ خُطَّتَكَ الطِّبِّيَّةَ.",
+              "وَلَا تُوَاصِلِ الصِّيَامَ عَلَى حِسَابِ سَلَامَتِكَ.",
+          ]
+          captions = [
+              "هل ستصوم رمضان وأنت تستخدم دواء للسكري؟",
+              "لا تغير جرعة الدواء أو توقيتها بنفسك.",
+              "فالصيام قد يسبب هبوط السكر أو ارتفاعه أو الجفاف.",
+              "ويختلف الخطر حسب نوع السكري والعلاج والمضاعفات.",
+              "راجع فريقك الصحي قبل رمضان بستة إلى ثمانية أسابيع.",
+              "وضع خطة شخصية للدواء وقياس السكر.",
+              "واعرف متى يجب قطع الصيام.",
+              "قياس السكر أثناء النهار لا يفسد الصيام بحسب وزارة الصحة السعودية.",
+              "إذا شعرت بأعراض هبوط أو ارتفاع السكر أو مرض حاد، فافحص السكر واتبع خطتك الطبية.",
+              "ولا تواصل الصيام على حساب سلامتك.",
+          ]
+          rendered, cues, cursor = [], [], 0.0
+          for chunk, caption in zip(chunks, captions):
+              unit = []
+              for _, _, audio in pipeline(chunk, voice=voice, speed=0.90):
+                  unit.append(audio.detach().cpu().numpy())
+              if not unit:
+                  raise RuntimeError('Nabra returned no audio')
+              audio = np.concatenate(unit).astype(np.float32)
+              start, end = cursor, cursor + len(audio) / 24000
+              cues.append({'start': start, 'end': end, 'text': caption})
+              rendered.append(audio)
+              pause = np.zeros(round(0.18 * 24000), dtype=np.float32)
+              rendered.append(pause)
+              cursor = end + 0.18
+          combined = np.concatenate(rendered[:-1])
+          out = pathlib.Path('output/YHS-RAMADAN-DIABETES-20261211-nabra-v1.wav')
+          sf.write(out, combined, 24000)
+
+          asr_repo = 'Systran/faster-whisper-small'
+          asr_revision = HfApi().model_info(asr_repo).sha
+          asr_path = snapshot_download(asr_repo, revision=asr_revision)
+          asr = WhisperModel(asr_path, device='cpu', compute_type='int8', local_files_only=True)
+          segments, _ = asr.transcribe(str(out), language='ar', beam_size=5, vad_filter=True, word_timestamps=True)
+          rows = [{'start': s.start, 'end': s.end, 'text': s.text.strip()} for s in segments]
+          transcript = ' '.join(x['text'] for x in rows)
+
+          def norm(text):
+              text = ''.join(c for c in unicodedata.normalize('NFD', text) if unicodedata.category(c) != 'Mn')
+              text = re.sub(r'[^\u0621-\u064A0-9 ]', ' ', text)
+              return ' '.join(text.split()).replace('إ','ا').replace('أ','ا').replace('آ','ا').replace('ى','ي').replace('ة','ه')
+
+          def wer(ref, hyp):
+              r, h = norm(ref).split(), norm(hyp).split()
+              d = list(range(len(h) + 1))
+              for i, x in enumerate(r, 1):
+                  nd = [i]
+                  for j, y in enumerate(h, 1):
+                      nd.append(min(nd[-1] + 1, d[j] + 1, d[j - 1] + (x != y)))
+                  d = nd
+              return d[-1] / max(1, len(r))
+
+          critical = [
+              "لا تغير جرعة الدواء",
+              "قبل رمضان بستة إلى ثمانية أسابيع",
+              "قياس السكر أثناء النهار",
+              "لا يفسد الصيام",
+              "متى يجب قطع الصيام",
+              "افحص السكر واتبع خطتك الطبية",
+              "لا تواصل الصيام على حساب سلامتك",
+          ]
+          failed = [p for p in critical if norm(p) not in norm(transcript)]
+          score = wer(approved, transcript)
+          rms = float(np.sqrt(np.mean(combined * combined)))
+          clipping = float(np.mean(np.abs(combined) >= 0.999))
+          silence = float(np.mean(np.abs(combined) < 0.003))
+          duration = len(combined) / 24000
+          passed = score <= 0.12 and not failed and 15 <= duration <= 60 and rms >= 0.01 and clipping < 0.001 and silence < 0.50
+          qa = {
+              'content_id': 'BANK-202702-RAMADAN-DIABETES',
+              'planned_date': '2027-02-06',
+              'script_sha256': expected,
+              'tts_model': repo,
+              'tts_revision': revision,
+              'asr_model': asr_repo,
+              'asr_revision': asr_revision,
+              'asset': out.name,
+              'sha256': hashlib.sha256(out.read_bytes()).hexdigest(),
+              'duration_seconds': duration,
+              'rms': rms,
+              'clipping_fraction': clipping,
+              'silence_fraction': silence,
+              'reference_text': approved,
+              'transcript': transcript,
+              'wer': score,
+              'critical_phrases': critical,
+              'failed_critical_phrases': failed,
+              'caption_cues': cues,
+              'status': 'AUDIO_QA_PASS' if passed else 'HOLD_AUDIO',
+              'human_listening': False,
+              'publication_attempted': False,
+          }
+          pathlib.Path('evidence/nabra-qa.json').write_text(json.dumps(qa, ensure_ascii=False, indent=2))
+          print(json.dumps(qa, ensure_ascii=False))
+          PY
+      - name: Preserve Nabra candidate and evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-RAMADAN-DIABETES-nabra-audio-20261211
+          path: |
+            output/
+            evidence/
+          if-no-files-found: warn
+          retention-days: 7
