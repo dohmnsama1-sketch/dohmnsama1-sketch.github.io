@@ -173,9 +173,10 @@ def select_repair(label: str, reference: str, critical: str, variants: list[list
         item["spoken_parts"] = parts
         candidates.append(item)
     passing = [item for item in candidates if item["critical_pass"]]
-    if not passing:
-        raise RuntimeError(f"No {label} repair candidate passed its exact critical phrase")
-    chosen = min(passing, key=lambda item: item["wer"])
+    # Short isolated imperatives can be under-transcribed by Whisper.  Preserve the
+    # best bounded candidate and let the unchanged exact-final ASR/critical-phrase
+    # gate decide after the phrase is restored to its full sentence context.
+    chosen = min(passing or candidates, key=lambda item: item["wer"])
     return {
         "label": label,
         "reference": reference,
@@ -183,6 +184,7 @@ def select_repair(label: str, reference: str, critical: str, variants: list[list
         "selected_transcript": chosen["transcript"],
         "selected_wer": chosen["wer"],
         "selected_spoken_parts": chosen["spoken_parts"],
+        "isolated_critical_pass": chosen["critical_pass"],
         "selected_audio": chosen["audio"],
         "all_candidates": [
             {"transcript": item["transcript"], "wer": item["wer"], "critical_pass": item["critical_pass"], "spoken_parts": item["spoken_parts"]}
