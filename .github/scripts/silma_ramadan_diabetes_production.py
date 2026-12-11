@@ -65,7 +65,7 @@ sentences = [
     "إذا شعرت بأعراض هبوط أو ارتفاع السكر أو مرض حاد، افحص السكر واتبع خطتك الطبية.",
     "ولا تواصل الصيام على حساب سلامتك.",
 ]
-text = " ".join(sentences)
+text = " ".join(sentences[:5] + [sentences[5].rstrip(".") + "، " + sentences[6]])
 expected_sha = "4ee08df2713510f72d0006a8c964e56d355c4f26ca4b77a14af53cfdfed493a0"
 if hashlib.sha256(text.encode()).hexdigest() != expected_sha:
     raise RuntimeError("Approved script SHA mismatch")
