@@ -1,6 +1,6 @@
-# audio-critical-phrase-repair: 3
-# segment-repair-from-hash-verified-checkpoint: 2
-# exact-final-context-gate: 1
+# independent-piper-clartts-route: 1
+# exact-final-asr-and-critical-phrase-gate: 1
+# real-footage-render-after-audio-pass-only: 1
 name: Health Ramadan diabetes real-footage reserve
 on:
   push:
@@ -12,9 +12,6 @@ permissions:
 concurrency:
   group: health-ramadan-diabetes-real-footage-20261211
   cancel-in-progress: false
-env:
-  SILMA_CODE_COMMIT: 409fb713514bad72613993258012aecc3ae67785
-  SILMA_MODEL_REV: 226dd7a65cadf51f9a6dbe3953fc89003b3844d5
 jobs:
   produce_and_audit:
     runs-on: ubuntu-latest
@@ -24,32 +21,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install pinned zero-spend production runtime
+      - name: Install pinned independent Piper and ASR runtime
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core
-          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
-          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
-          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
           python -m pip install --upgrade pip
-          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -e ./silma-tts
-          python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1
-      - name: Recover hash-verified passing audio checkpoint
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p inputs/16473741420
-          curl --fail --location --silent --show-error \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/16473741420/zip" \
-            --output inputs/16473741420.zip
-          echo "aac0fc9c8d80830ccb179966d187752e9aeb111bdf255d5f2d748e6a283dd434  inputs/16473741420.zip" | sha256sum --check
-          unzip -q inputs/16473741420.zip -d inputs/16473741420
-          echo "b4756c3d6fa9ebd45b8bf56d44aeddf9d318787c03f74267eee567824674a4a5  inputs/16473741420/output/YHS-RAMADAN-DIABETES-20261211-silma-v1.wav" | sha256sum --check
-      - name: Repair only failed Arabic phrases and run independent exact-final ASR
-        run: python .github/scripts/silma_ramadan_diabetes_segment_repair.py
+          python -m pip install piper-tts==1.9.0 faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1 numpy==2.3.5
+      - name: Synthesize independent Piper Arabic narration and run exact-final ASR
+        run: python .github/scripts/piper_ramadan_diabetes_audio.py
       - name: Retrieve licensed genuine footage, render exact final, and audit
         run: |
           python - <<'PY'
