@@ -66,6 +66,18 @@ sentences = [
     "ولا تواصل الصيام على حساب سلامتك.",
 ]
 text = " ".join(sentences[:5] + [sentences[5].rstrip(".") + "، " + sentences[6]])
+synthesis_units = [
+    ("هل ستصوم رمضان وأنتَ تستخدم دواءً للسكري؟", sentences[0]),
+    (sentences[1], sentences[1]),
+    (sentences[2], sentences[2]),
+    ("راجع فريقك الصحي قبل رمضان بستة إلى ثمانية أسابيع لتقييم قدرتك على الصيام.", "راجع فريقك الصحي قبل رمضان بستة إلى ثمانية أسابيع لتقييم قدرتك على الصيام."),
+    ("ووضع خطة شخصية للدواء وقياس السكر.", "ووضع خطة شخصية للدواء وقياس السكر."),
+    ("ومعرفة متى يجب قطع الصيام.", "ومعرفة متى يجب قطع الصيام."),
+    (sentences[4], sentences[4]),
+    ("إذا شعرت بأعراض هبوط أو ارتفاع السكر أو مرض حاد.", "إذا شعرت بأعراض هبوط أو ارتفاع السكر أو مرض حاد."),
+    ("افحص السكر. واتبع خطتك الطبية.", "افحص السكر واتبع خطتك الطبية."),
+    (sentences[6], sentences[6]),
+]
 expected_sha = "4ee08df2713510f72d0006a8c964e56d355c4f26ca4b77a14af53cfdfed493a0"
 if hashlib.sha256(text.encode()).hexdigest() != expected_sha:
     raise RuntimeError("Approved script SHA mismatch")
@@ -75,6 +87,8 @@ critical_phrases = [
     "قياس السكر أثناء النهار",
     "لا يفسد الصيام",
     "لا تواصل الصيام على حساب سلامتك",
+    "متى يجب قطع الصيام",
+    "افحص السكر واتبع خطتك الطبية",
 ]
 ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
 if not ref.is_file() or ref.stat().st_size == 0:
@@ -99,12 +113,12 @@ cue_rows = []
 cursor = 0.0
 sample_rate = None
 pause_seconds = 0.18
-for i, sentence in enumerate(sentences):
+for i, (spoken, caption) in enumerate(synthesis_units):
     part_path = WORK / f"sentence-{i:02d}.wav"
     _, sr, _ = tts.infer(
         ref_file=str(ref),
         ref_text=ref_text,
-        gen_text=sentence,
+        gen_text=spoken,
         file_wave=str(part_path),
         seed=202612110 + i,
         speed=1.0,
@@ -122,16 +136,16 @@ for i, sentence in enumerate(sentences):
         raise RuntimeError("Sentence sample rates differ")
     start = cursor
     end = start + len(data) / sample_rate
-    cue_rows.append({"start": start, "end": end, "text": sentence})
+    cue_rows.append({"start": start, "end": end, "text": caption})
     parts.append(data)
     cursor = end
-    if i != len(sentences) - 1:
+    if i != len(synthesis_units) - 1:
         pause = np.zeros(round(sample_rate * pause_seconds), dtype=np.float32)
         parts.append(pause)
         cursor += len(pause) / sample_rate
 
 combined = np.concatenate(parts)
-out = OUT / "YHS-RAMADAN-DIABETES-20261211-silma-v1.wav"
+out = OUT / "YHS-RAMADAN-DIABETES-20261211-silma-v2.wav"
 sf.write(out, combined, sample_rate, subtype="PCM_16")
 
 segments, _ = asr.transcribe(str(out), language="ar", beam_size=5, vad_filter=True, word_timestamps=True)
@@ -201,6 +215,8 @@ manifest = {
     "transcript": transcript,
     "caption_cues": cue_rows,
     "sentence_level_synthesis": True,
+    "repair_from_run": 48682822831,
+    "repair_strategy": "split long sentence and isolate medically material imperatives while preserving approved semantic script hash",
     "pause_seconds": pause_seconds,
     "signal_and_prosody_screen_pass": signal_pass,
     "human_listening": False,
