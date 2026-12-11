@@ -1,0 +1,290 @@
+name: Health Ramadan diabetes real-footage reserve
+on:
+  push:
+    paths:
+      - '.github/workflows/health-ramadan-diabetes-real-footage-20261211.yml'
+permissions:
+  contents: read
+concurrency:
+  group: health-ramadan-diabetes-real-footage-20261211
+  cancel-in-progress: false
+env:
+  SILMA_CODE_COMMIT: 409fb713514bad72613993258012aecc3ae67785
+  SILMA_MODEL_REV: 226dd7a65cadf51f9a6dbe3953fc89003b3844d5
+jobs:
+  produce_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned zero-spend production runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core
+          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
+          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
+          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./silma-tts
+          python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1
+      - name: Generate sentence-level Arabic narration and independent ASR
+        run: python .github/scripts/silma_ramadan_diabetes_production.py
+      - name: Retrieve licensed genuine footage, render exact final, and audit
+        run: |
+          python - <<'PY'
+          import concurrent.futures
+          import hashlib
+          import json
+          import pathlib
+          import re
+          import subprocess
+          import unicodedata
+
+          P = pathlib.Path
+          out = P("output")
+          work = P("work")
+          evidence = P("evidence")
+          for p in (out, work, evidence):
+              p.mkdir(exist_ok=True)
+
+          def run(args, capture=False):
+              if capture:
+                  return subprocess.run(args, check=True, text=True, capture_output=True)
+              subprocess.run(args, check=True)
+
+          def sha(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          def probe(path):
+              return json.loads(subprocess.check_output([
+                  "ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)
+              ]))
+
+          audio_qa = json.loads((evidence / "silma-qa.json").read_text())
+          if audio_qa["status"] != "AUDIO_QA_PASS":
+              raise RuntimeError("Narration QA did not pass; block this asset only")
+          voice = out / audio_qa["asset"]
+          if sha(voice) != audio_qa["sha256"]:
+              raise RuntimeError("Narration hash drift")
+          duration = float(audio_qa["duration_seconds"])
+          if not 15 <= duration <= 60:
+              raise RuntimeError("Narration duration outside Short range")
+
+          candidates = [
+              [
+                  (7579684, "https://www.pexels.com/video/a-female-doctor-handing-over-a-glucose-meter-to-a-mother-7579684/", "Doctor demonstrating a glucose meter"),
+                  (7579906, "https://www.pexels.com/video/a-doctor-showing-a-mother-and-daughter-how-to-use-medical-device-7579906/", "Doctor explaining a glucose meter"),
+              ],
+              [
+                  (6941065, "https://www.pexels.com/video/person-measuring-the-blood-glucose-level-of-another-person-6941065/", "Blood glucose measurement"),
+                  (7580017, "https://www.pexels.com/video/getting-sugar-tested-7580017/", "Glucometer test"),
+              ],
+              [
+                  (7580009, "https://www.pexels.com/video/doctor-checking-the-sugar-level-of-a-female-7580009/", "Clinical glucose check"),
+                  (7579906, "https://www.pexels.com/video/a-doctor-showing-a-mother-and-daughter-how-to-use-medical-device-7579906/", "Doctor explaining diabetes device"),
+              ],
+              [
+                  (7580017, "https://www.pexels.com/video/getting-sugar-tested-7580017/", "Self-monitoring support"),
+                  (6941065, "https://www.pexels.com/video/person-measuring-the-blood-glucose-level-of-another-person-6941065/", "Glucose monitoring"),
+              ],
+              [
+                  (36587277, "https://www.pexels.com/video/traditional-iftar-meal-with-family-gathering-36587277/", "Illustrative Ramadan iftar"),
+                  (36587246, "https://www.pexels.com/video/celebratory-iftar-meal-during-ramadan-evening-36587246/", "Illustrative Ramadan meal"),
+              ],
+              [
+                  (36243753, "https://www.pexels.com/video/family-enjoying-iftar-together-at-home-36243753/", "Illustrative family iftar"),
+                  (36587277, "https://www.pexels.com/video/traditional-iftar-meal-with-family-gathering-36587277/", "Illustrative Ramadan gathering"),
+              ],
+          ]
+          edges = [duration * i / len(candidates) for i in range(len(candidates) + 1)]
+
+          def acquire(item):
+              index, options = item
+              need = edges[index + 1] - edges[index]
+              attempts = []
+              for clip_id, page, label in options:
+                  source = work / f"source-{index:02d}-{clip_id}.mp4"
+                  official = f"https://www.pexels.com/download/video/{clip_id}/"
+                  try:
+                      run(["curl", "--fail", "--location", "--silent", "--show-error", "--max-time", "120",
+                           "--max-filesize", "250000000", "--output", str(source), official])
+                      meta = probe(source)
+                      stream = next(s for s in meta["streams"] if s["codec_type"] == "video")
+                      source_duration = float(meta["format"]["duration"])
+                      if source_duration + 0.01 < need:
+                          raise ValueError(f"source too short: {source_duration} < {need}")
+                      segment = work / f"segment-{index:02d}.mp4"
+                      filt = (
+                          "[0:v]split=2[a][b];"
+                          "[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                          "gblur=sigma=40,eq=brightness=-0.13[bg];"
+                          "[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+                          "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v]"
+                      )
+                      run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-filter_complex", filt,
+                           "-map", "[v]", "-an", "-t", str(need), "-c:v", "libx264", "-preset", "fast",
+                           "-crf", "19", "-threads", "2", str(segment)])
+                      return {
+                          "scene": index,
+                          "start": edges[index],
+                          "end": edges[index + 1],
+                          "source_id": clip_id,
+                          "source_page": page,
+                          "official_download": official,
+                          "license": "https://www.pexels.com/license/",
+                          "description": label,
+                          "source_sha256": sha(source),
+                          "source_duration": source_duration,
+                          "source_width": stream["width"],
+                          "source_height": stream["height"],
+                          "source_audio_discarded": True,
+                          "attempts": attempts,
+                      }
+                  except Exception as exc:
+                      attempts.append({"source_id": clip_id, "failure": str(exc)[:300]})
+                      source.unlink(missing_ok=True)
+              return {"scene": index, "status": "HOLD_MISSING_FOOTAGE", "attempts": attempts}
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              rights = list(pool.map(acquire, enumerate(candidates)))
+          (evidence / "footage-rights.json").write_text(json.dumps(rights, ensure_ascii=False, indent=2))
+          if not all("source_sha256" in row for row in rights):
+              raise RuntimeError("Required genuine footage unavailable; do not render or substitute unlicensed media")
+
+          concat = work / "concat.txt"
+          concat.write_text("\n".join(f"file 'segment-{i:02d}.mp4'" for i in range(len(candidates))) + "\n")
+
+          def tc(seconds):
+              n = round(seconds * 100)
+              return f"{n // 360000}:{n // 6000 % 60:02d}:{n // 100 % 60:02d}.{n % 100:02d}"
+
+          ass = """[Script Info]
+          ScriptType: v4.00+
+          PlayResX: 1080
+          PlayResY: 1920
+          WrapStyle: 2
+          ScaledBorderAndShadow: yes
+          [V4+ Styles]
+          Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+          Style: Caption,Noto Sans Arabic,52,&H00FFFFFF,&H00FFFFFF,&H000C1727,&H000C1727,-1,0,0,0,100,100,0,0,3,12,0,2,72,128,310,1
+          Style: Title,Noto Sans Arabic,66,&H00FFFFFF,&H00FFFFFF,&H00162435,&H00162435,-1,0,0,0,100,100,0,0,3,12,0,8,64,64,112,1
+          Style: Label,Noto Sans Arabic,32,&H00FFFFFF,&H00FFFFFF,&H00202D3D,&H00202D3D,0,0,0,0,100,100,0,0,3,8,0,8,64,64,235,1
+          [Events]
+          Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+          """
+          ass += f"Dialogue: 0,0:00:00.00,{tc(duration)},Label,,0,0,0,,مشاهد توضيحية مرخصة — ليست حالة مريض بعينه\n"
+          ass += f"Dialogue: 0,0:00:00.00,{tc(min(duration, 5.8))},Title,,0,0,0,,السكري والصيام: لا تغيّر جرعتك وحدك\n"
+          for cue in audio_qa["caption_cues"]:
+              text = cue["text"].replace("\n", " ").replace(",", "،")
+              ass += f"Dialogue: 1,{tc(cue['start'])},{tc(cue['end'])},Caption,,0,0,0,,{text}\n"
+          (work / "captions.ass").write_text(ass)
+
+          final = out / "YHS-RAMADAN-DIABETES-20261211-real-footage-candidate.mp4"
+          run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(concat),
+               "-i", str(voice), "-vf", "ass=work/captions.ass", "-map", "0:v:0", "-map", "1:a:0",
+               "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
+               "-c:a", "aac", "-b:a", "160k", "-ac", "1", "-ar", "48000",
+               "-movflags", "+faststart", "-shortest", str(final)])
+          run(["ffmpeg", "-v", "error", "-xerror", "-i", str(final), "-f", "null", "-"])
+
+          final_meta = probe(final)
+          video_stream = next(s for s in final_meta["streams"] if s["codec_type"] == "video")
+          audio_stream = next(s for s in final_meta["streams"] if s["codec_type"] == "audio")
+          decoded = work / "exact-final-audio.wav"
+          run(["ffmpeg", "-v", "error", "-y", "-i", str(final), "-vn", "-ac", "1", "-ar", "16000",
+               "-c:a", "pcm_s16le", str(decoded)])
+
+          from faster_whisper import WhisperModel
+          model = WhisperModel("model-cache/asr", device="cpu", compute_type="int8")
+          transcribed, _ = model.transcribe(str(decoded), language="ar", beam_size=5, vad_filter=True, word_timestamps=True)
+          rows = [{"start": s.start, "end": s.end, "text": s.text.strip()} for s in transcribed]
+          transcript = " ".join(row["text"] for row in rows)
+
+          marks = dict.fromkeys(map(ord, "ًٌٍَُِّْـ"), None)
+          def norm(value):
+              value = unicodedata.normalize("NFKC", value).translate(marks)
+              value = value.replace("ى", "ي").replace("ة", "ه")
+              return " ".join(re.sub(r"[^\u0600-\u06FF0-9 ]+", " ", value).split())
+
+          reference_words = norm(audio_qa["reference_text"]).split()
+          observed_words = norm(transcript).split()
+          previous = list(range(len(observed_words) + 1))
+          for i, left in enumerate(reference_words, 1):
+              current = [i]
+              for j, right in enumerate(observed_words, 1):
+                  current.append(min(current[-1] + 1, previous[j] + 1, previous[j - 1] + (left != right)))
+              previous = current
+          final_wer = previous[-1] / max(1, len(reference_words))
+          missing = [p for p in audio_qa["critical_phrases"] if norm(p) not in norm(transcript)]
+
+          loud = subprocess.run(["ffmpeg", "-nostats", "-i", str(final), "-filter_complex", "ebur128=peak=true",
+                                 "-f", "null", "-"], text=True, capture_output=True)
+          loud_text = loud.stderr
+          integrated = re.findall(r"I:\s*(-?[0-9.]+) LUFS", loud_text)
+          peak = re.findall(r"Peak:\s*(-?[0-9.]+) dBFS", loud_text)
+          integrated_lufs = float(integrated[-1]) if integrated else None
+          true_peak = float(peak[-1]) if peak else None
+
+          frame_md5 = subprocess.check_output([
+              "ffmpeg", "-v", "error", "-i", str(final), "-vf", "fps=1", "-an", "-f", "framemd5", "-"
+          ], text=True)
+          frame_hashes = [line.rsplit(",", 1)[-1].strip() for line in frame_md5.splitlines()
+                          if line and not line.startswith("#")]
+          unique_frame_ratio = len(set(frame_hashes)) / max(1, len(frame_hashes))
+
+          technical_pass = (
+              video_stream.get("width") == 1080 and video_stream.get("height") == 1920
+              and video_stream.get("codec_name") == "h264"
+              and audio_stream.get("codec_name") == "aac"
+              and float(final_meta["format"]["duration"]) <= 60.5
+              and unique_frame_ratio >= 0.80
+              and final_wer <= 0.12
+              and not missing
+          )
+          result = {
+              "content_id": "BANK-202702-RAMADAN-DIABETES",
+              "planned_date": "2027-02-06",
+              "sha256": sha(final),
+              "bytes": final.stat().st_size,
+              "duration_seconds": float(final_meta["format"]["duration"]),
+              "video": {"codec": video_stream.get("codec_name"), "width": video_stream.get("width"),
+                        "height": video_stream.get("height"), "fps": video_stream.get("avg_frame_rate")},
+              "audio": {"codec": audio_stream.get("codec_name"), "sample_rate": audio_stream.get("sample_rate"),
+                        "channels": audio_stream.get("channels"), "integrated_lufs": integrated_lufs,
+                        "true_peak_dbfs": true_peak, "decoded_wav_sha256": sha(decoded)},
+              "full_decode_pass": True,
+              "genuine_motion_footage": True,
+              "source_audio_discarded": True,
+              "music_added": False,
+              "ai_people": False,
+              "illustrative_label_present": True,
+              "final_asr_transcript": transcript,
+              "final_asr_wer": final_wer,
+              "missing_critical_phrases": missing,
+              "unique_frame_ratio": unique_frame_ratio,
+              "automated_technical_audio_caption_pass": technical_pass,
+              "status": "QA_AUTOMATED_PASS_VISUAL_REVIEW_REQUIRED" if technical_pass else "HOLD_FINAL_QA",
+              "visual_review_pending": True,
+              "publication_attempted": False,
+              "youtube_id": None,
+          }
+          (evidence / "final-qa.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
+          (evidence / "captions.ass").write_text(ass)
+          run(["ffmpeg", "-v", "error", "-y", "-i", str(final),
+               "-vf", "fps=1/4,scale=270:480,tile=3x3", "-frames:v", "1", str(evidence / "contact-sheet.jpg")])
+          print(json.dumps(result, ensure_ascii=False))
+          PY
+      - name: Preserve candidate and hash-bound evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-RAMADAN-DIABETES-real-footage-20261211
+          path: |
+            output/
+            evidence/
+          if-no-files-found: warn
+          retention-days: 7
