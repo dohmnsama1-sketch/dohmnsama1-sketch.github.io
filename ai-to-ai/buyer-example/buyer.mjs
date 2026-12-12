@@ -26,6 +26,7 @@ export function quoteFromHeadersOrBody(headerValue, data) {
 }
 export function validateQuote(quote, route, opts={}) {
   if (!route?.max || !quote || quote.x402Version!==2 || !Array.isArray(quote.accepts) || quote.accepts.length!==1) throw Error('Unexpected payment quote shape');
+  if(!quote.resource||quote.resource.url!==BASE+route.slug)throw Error('Payment resource URL mismatch');
   const a=quote.accepts[0];
   if(a.scheme!=='exact'||a.network!==CHAIN||String(a.asset).toLowerCase()!==USDC||String(a.payTo).toLowerCase()!==RECIPIENT) throw Error('Payment recipient or settlement rail mismatch');
   if(!/^\d{1,9}$/.test(String(a.amount))) throw Error('Invalid atomic payment amount');
@@ -114,3 +115,4 @@ export async function main(argv=process.argv.slice(2)) {
   return 0;
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){main().catch(err=>{console.error('ERROR:',err.message);process.exitCode=1;});}
+
