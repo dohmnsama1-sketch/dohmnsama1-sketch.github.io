@@ -1,0 +1,48 @@
+name: Health Diabetes Screening Cross-Model ASR Reconciliation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/health-diabetes-screening-cross-model-asr-20261212.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  reconcile-hash-bound-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONHASHSEED: "20261212"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+
+      - name: Recover exact independent ASR evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p downloaded input
+          gh run download 48958614444 --repo dohmnsama1-sketch/dohmnsama1-sketch.github.io --name health-diabetes-screening-wav2vec2-asr-20261212 --dir downloaded
+          mapfile -t matches < <(find downloaded -type f -name 'health-diabetes-screening-wav2vec2-asr.json')
+          test "${#matches[@]}" -eq 1
+          cp "${matches[0]}" input/health-diabetes-screening-wav2vec2-asr.json
+          echo "9ba2c5256b3a77bcbd2cf3ad758ff29e348331ea81ee2ccf36b990ad07ee401a  input/health-diabetes-screening-wav2vec2-asr.json" | sha256sum -c -
+
+      - name: Reconcile clinically material concepts
+        run: python .github/scripts/health_diabetes_screening_cross_model_reconcile.py
+
+      - name: Retain hash-bound reconciliation
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: health-diabetes-screening-cross-model-asr-20261212
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
