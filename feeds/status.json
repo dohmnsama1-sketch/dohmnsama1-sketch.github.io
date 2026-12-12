@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-11",
+  "today_riyadh": "2026-12-12",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -116,7 +116,7 @@
       "board": "Large Print Puzzle Books",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 24,
+      "items_in_feed": 25,
       "url": "https://dohmnsama1-sketch.github.io/feeds/large-print-puzzle-books.xml"
     }
   }
