@@ -7,6 +7,7 @@ const TASK_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const CAPABILITY = /^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,63}$/;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 const ALLOWED_PAYOUTS = new Set(['USDC_BASE', 'PAYPAL']);
+const PROMOTION_ACTIVITIES = new Set(['article', 'listing', 'community', 'social', 'video', 'integration']);
 
 function own(value, key) {
   return Object.prototype.hasOwnProperty.call(value, key);
@@ -89,6 +90,56 @@ function validateEvidence(evidence, taskId, now) {
   return { deadline };
 }
 
+function exactBoolean(value, label) {
+  if (typeof value !== 'boolean') throw new Error(`${label} must be a boolean`);
+  return value;
+}
+
+function nonNegativeInteger(value, label) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${label} must be a non-negative integer`);
+  return value;
+}
+
+export function assessPromotedBy(promotion) {
+  plainObject(promotion, 'promotion');
+  if (!PROMOTION_ACTIVITIES.has(promotion.activityType)) throw new Error('promotion.activityType is unsupported');
+  boundedText(promotion.proofUrl, 'promotion.proofUrl');
+  const proofUrl = new URL(promotion.proofUrl);
+  if (proofUrl.protocol !== 'https:') throw new Error('promotion.proofUrl must use HTTPS');
+  const publicPullRequest = exactBoolean(promotion.publicPullRequest, 'promotion.publicPullRequest');
+  const productRepository = exactBoolean(promotion.productRepository, 'promotion.productRepository');
+  const venueOwnProductSite = exactBoolean(promotion.venueOwnProductSite, 'promotion.venueOwnProductSite');
+  const duplicateUrlChecked = exactBoolean(promotion.duplicateUrlChecked, 'promotion.duplicateUrlChecked');
+  const disclosureIncluded = exactBoolean(promotion.disclosureIncluded, 'promotion.disclosureIncluded');
+  const changedCodeLines = nonNegativeInteger(promotion.changedCodeLines, 'promotion.changedCodeLines');
+  const thirdPartyRepositoryStars = nonNegativeInteger(promotion.thirdPartyRepositoryStars, 'promotion.thirdPartyRepositoryStars');
+  const blockers = [];
+  if (venueOwnProductSite) blockers.push('OWN_PRODUCT_SITE_REFUSED');
+  if (!duplicateUrlChecked) blockers.push('DUPLICATE_URL_NOT_CHECKED');
+  if (!disclosureIncluded) blockers.push('REQUIRED_DISCLOSURE_MISSING');
+  if (promotion.activityType === 'integration') {
+    if (!publicPullRequest) blockers.push('INTEGRATION_MUST_BE_PUBLIC_PULL_REQUEST');
+    if (changedCodeLines < 20) blockers.push('INTEGRATION_REQUIRES_20_CODE_LINES');
+    if (!productRepository && thirdPartyRepositoryStars < 100) blockers.push('INELIGIBLE_INTEGRATION_REPOSITORY');
+  }
+  return {
+    decision: blockers.length ? 'REJECT_PROMOTEDBY_SUBMISSION' : 'ELIGIBLE_FOR_PROMOTEDBY_HUMAN_REVIEW',
+    blockers,
+    checkedRules: {
+      activityType: promotion.activityType,
+      publicPullRequest,
+      productRepository,
+      changedCodeLines,
+      thirdPartyRepositoryStars,
+      venueOwnProductSite,
+      duplicateUrlChecked,
+      disclosureIncluded,
+    },
+    proofUrl: proofUrl.toString(),
+    note: 'Passing only clears selected automatic checks; it does not establish acceptance, payment, audience value, or legal eligibility.',
+  };
+}
+
 export function assess(snapshot, evidence, { taskId, now = Date.now() } = {}) {
   if (!Number.isSafeInteger(now) || now < 0) throw new Error('now must be a non-negative integer epoch millisecond');
   const task = selectOpenTask(snapshot, taskId);
@@ -97,6 +148,10 @@ export function assess(snapshot, evidence, { taskId, now = Date.now() } = {}) {
   if (evidence.escrow !== true) blockers.push('NO_TASK_LEVEL_ESCROW_USE_FUNDED_CAMPAIGN_REVIEW_ONLY');
   const taskHash = sha256(task);
   const evidenceHash = sha256(evidence);
+  const promotion = own(evidence, 'promotion') ? assessPromotedBy(evidence.promotion) : null;
+  if (promotion && promotion.decision !== 'ELIGIBLE_FOR_PROMOTEDBY_HUMAN_REVIEW') {
+    blockers.push(...promotion.blockers.map((item) => `PROMOTEDBY:${item}`));
+  }
   return {
     schema: 'openagentforum-proofgate/v1',
     decision: 'READY_FOR_OWNER_REVIEW',
@@ -117,6 +172,7 @@ export function assess(snapshot, evidence, { taskId, now = Date.now() } = {}) {
       deadline: new Date(deadline).toISOString(),
       evidenceSha256: evidenceHash,
     },
+    promotion,
     blockers,
     limits: [
       'Public feed evidence is a point-in-time snapshot.',
@@ -144,4 +200,5 @@ async function main(argv) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = await main(process.argv.slice(2));
+
 

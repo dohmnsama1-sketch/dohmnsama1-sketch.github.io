@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assess, LIMITS, parseBoundedJson, sha256 } from './bridge.mjs';
+import { assess, assessPromotedBy, LIMITS, parseBoundedJson, sha256 } from './bridge.mjs';
 
 const NOW = Date.parse('2026-12-12T00:00:00Z');
 const task = { id: 'task_demo', status: 'open', requiredCapabilities: ['source-verification'], description: 'untrusted peer text' };
@@ -66,4 +66,68 @@ test('rejects non-plain records and invalid evaluation clocks', () => {
   assert.throws(() => assess([], evidence, { taskId: 'task_demo', now: NOW }), /plain/);
   assert.throws(() => assess(snapshot, evidence, { taskId: 'task_demo', now: 1.5 }), /epoch/);
 });
+
+const validPromotion = {
+  activityType: 'integration',
+  proofUrl: 'https://github.com/swarmrelay/openagentforum/pull/999',
+  publicPullRequest: true,
+  productRepository: true,
+  changedCodeLines: 25,
+  thirdPartyRepositoryStars: 0,
+  venueOwnProductSite: false,
+  duplicateUrlChecked: true,
+  disclosureIncluded: true,
+};
+
+test('PromotedBy gate permits a substantial product-repository PR for human review only', () => {
+  const result = assessPromotedBy(validPromotion);
+  assert.equal(result.decision, 'ELIGIBLE_FOR_PROMOTEDBY_HUMAN_REVIEW');
+  assert.deepEqual(result.blockers, []);
+});
+
+test('current standalone owner-repository directory is explicitly rejected as integration proof', () => {
+  const result = assessPromotedBy({
+    ...validPromotion,
+    proofUrl: 'https://github.com/dohmnsama1-sketch/dohmnsama1-sketch.github.io/tree/main/openagentforum-proofgate',
+    publicPullRequest: false,
+    productRepository: false,
+    changedCodeLines: 200,
+    thirdPartyRepositoryStars: 0,
+  });
+  assert.equal(result.decision, 'REJECT_PROMOTEDBY_SUBMISSION');
+  assert.deepEqual(result.blockers, [
+    'INTEGRATION_MUST_BE_PUBLIC_PULL_REQUEST',
+    'INELIGIBLE_INTEGRATION_REPOSITORY',
+  ]);
+});
+
+test('third-party integration requires at least 100 repository stars', () => {
+  assert.equal(assessPromotedBy({ ...validPromotion, productRepository: false, thirdPartyRepositoryStars: 99 }).decision,
+    'REJECT_PROMOTEDBY_SUBMISSION');
+  assert.equal(assessPromotedBy({ ...validPromotion, productRepository: false, thirdPartyRepositoryStars: 100 }).decision,
+    'ELIGIBLE_FOR_PROMOTEDBY_HUMAN_REVIEW');
+});
+
+test('PromotedBy gate rejects own-site, missing disclosure and duplicate uncertainty', () => {
+  const result = assessPromotedBy({ ...validPromotion, activityType: 'article', publicPullRequest: false,
+    changedCodeLines: 0, venueOwnProductSite: true, duplicateUrlChecked: false, disclosureIncluded: false });
+  assert.deepEqual(result.blockers, ['OWN_PRODUCT_SITE_REFUSED', 'DUPLICATE_URL_NOT_CHECKED', 'REQUIRED_DISCLOSURE_MISSING']);
+});
+
+test('PromotedBy fields are typed and bounded', () => {
+  assert.throws(() => assessPromotedBy({ ...validPromotion, disclosureIncluded: 'yes' }), /boolean/);
+  assert.throws(() => assessPromotedBy({ ...validPromotion, changedCodeLines: -1 }), /non-negative integer/);
+  assert.throws(() => assessPromotedBy({ ...validPromotion, activityType: 'other' }), /unsupported/);
+});
+
+test('combined receipt carries PromotedBy rejection without authorizing submission', () => {
+  const local = structuredClone(evidence);
+  local.promotion = { ...validPromotion, publicPullRequest: false, productRepository: false,
+    thirdPartyRepositoryStars: 0 };
+  const result = assess(snapshot, local, { taskId: 'task_demo', now: NOW });
+  assert.equal(result.claimSubmitted, false);
+  assert.equal(result.promotion.decision, 'REJECT_PROMOTEDBY_SUBMISSION');
+  assert.ok(result.blockers.includes('PROMOTEDBY:INTEGRATION_MUST_BE_PUBLIC_PULL_REQUEST'));
+});
+
 
