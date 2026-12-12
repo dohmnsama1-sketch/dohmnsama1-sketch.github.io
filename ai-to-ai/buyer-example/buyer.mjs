@@ -50,6 +50,17 @@ export function requirePaymentReceipt(headerValue,expectedNetwork=CHAIN,expected
   if(expectedPayer!==null&&(!/^0x[0-9a-fA-F]{40}$/.test(String(expectedPayer))||receipt.payer.toLowerCase()!==String(expectedPayer).toLowerCase()))throw Error('Payment receipt payer does not match signing wallet');
   return Object.freeze({success:true,transaction:receipt.transaction,network:receipt.network,payer:receipt.payer});
 }
+export async function readBoundedJson(response,maxBytes=40000,label='JSON body') {
+  if(!response||typeof response.arrayBuffer!=='function')throw Error(label+' is unavailable');
+  const declared=response.headers?.get?.('content-length');
+  if(declared!==null&&declared!==undefined&&/^\d+$/.test(declared)&&Number(declared)>maxBytes)throw Error(label+' exceeds '+maxBytes+' bytes');
+  let bytes;
+  try {bytes=await response.arrayBuffer()} catch {throw Error(label+' could not be read')}
+  if(bytes.byteLength>maxBytes)throw Error(label+' exceeds '+maxBytes+' bytes');
+  let text;
+  try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)} catch {throw Error(label+' is not valid UTF-8')}
+  try {return JSON.parse(text)} catch {throw Error(label+' is not valid JSON')}
+}
 export async function readSettledJson(response,transaction,maxBytes=1_000_000) {
   const settled='Settlement already reported success in '+transaction+'; ';
   const fail=reason=>Error(settled+reason+'; do not retry automatically');
@@ -68,7 +79,7 @@ async function readQuote(url,route) {
   try {
     const res=await fetch(url,{method:'GET',redirect:'manual',signal:ctrl.signal,headers:{accept:'application/json'}});
     if(res.status!==402)throw Error('Expected unpaid HTTP 402, got '+res.status);
-    const obj=await res.json().catch(()=>null);
+    const obj=await readBoundedJson(res,40000,'Payment quote').catch(()=>null);
     return validateQuote(quoteFromHeadersOrBody(res.headers.get('payment-required'),obj),route);
   } finally {clearTimeout(t)}
 }
