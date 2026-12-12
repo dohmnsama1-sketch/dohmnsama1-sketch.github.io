@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ROUTES,permittedService,quoteFromHeadersOrBody,readBoundedJson,readSettledJson,requirePaymentReceipt,validateQuote} from './buyer.mjs';
-const good={x402Version:2,accepts:[{scheme:'exact',network:'eip155:8453',amount:'1000',asset:'0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',payTo:'0xcfFC976906D38aA752937C9785Ed4f3FD046a946'}]};
+const good={x402Version:2,resource:{url:'https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-email-verify-evidence'},accepts:[{scheme:'exact',network:'eip155:8453',amount:'1000',asset:'0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',payTo:'0xcfFC976906D38aA752937C9785Ed4f3FD046a946'}]};
 const clone=x=>JSON.parse(JSON.stringify(x));
 test('valid single correct quote',()=>assert.equal(validateQuote(good,ROUTES.email).usd,.001));
 test('correct case insensitive wallet',()=>assert.equal(validateQuote(good,ROUTES.email).atomic,'1000'));
@@ -17,6 +17,9 @@ test('rejects negative amount',()=>{const x=clone(good);x.accepts[0].amount='-1'
 test('rejects zero amount',()=>{const x=clone(good);x.accepts[0].amount='0';assert.throws(()=>validateQuote(x,ROUTES.email),/maximum/)});
 test('rejects two accept branches',()=>{const x=clone(good);x.accepts.push(x.accepts[0]);assert.throws(()=>validateQuote(x,ROUTES.email),/shape/)});
 test('rejects unsupported scheme',()=>{const x=clone(good);x.accepts[0].scheme='upto';assert.throws(()=>validateQuote(x,ROUTES.email),/mismatch/)});
+test('accepts quote bound to requested resource URL',()=>assert.equal(validateQuote(good,ROUTES.email).service,ROUTES.email.slug));
+test('rejects missing payment resource URL',()=>{const x=clone(good);delete x.resource;assert.throws(()=>validateQuote(x,ROUTES.email),/resource URL mismatch/)});
+test('rejects payment resource URL for a different endpoint',()=>{const x=clone(good);x.resource.url='https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-safe-web-read';assert.throws(()=>validateQuote(x,ROUTES.email),/resource URL mismatch/)});
 test('rejects malformed 402 payload',()=>assert.throws(()=>quoteFromHeadersOrBody(null,{error:'payment_required'}),/Expected/));
 test('reads correctly encoded 402 header',()=>assert.equal(quoteFromHeadersOrBody(Buffer.from(JSON.stringify(good)).toString('base64'),null).accepts[0].amount,'1000'));
 test('fails on invalid 402 header',()=>assert.throws(()=>quoteFromHeadersOrBody('!',good),/Malformed/));
@@ -46,3 +49,4 @@ test('reads bounded JSON after settlement',async()=>assert.deepEqual(await readS
 test('rejects malformed paid JSON after settlement with no-retry warning',async()=>await assert.rejects(readSettledJson(new Response('not-json'),paidTx),/Settlement already reported success.*not valid JSON.*do not retry automatically/));
 test('rejects oversized paid output after settlement with no-retry warning',async()=>await assert.rejects(readSettledJson(new Response('x'.repeat(33)),paidTx,32),/Settlement already reported success.*exceeds 32 bytes.*do not retry automatically/));
 test('rejects oversized payment-required header',()=>assert.throws(()=>quoteFromHeadersOrBody('x'.repeat(40001),good),/exceeds limits/));
+
