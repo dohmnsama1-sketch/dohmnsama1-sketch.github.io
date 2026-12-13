@@ -11,7 +11,7 @@
 | `email` | Email address format and public DNS/domain evidence (NOT mailbox verification) | 0.001 USDC | `{"email":"support@example.com"}` |
 | `domain` | Public DNS/company website context (NOT legal KYB) | 0.003 USDC | `{"domain":"example.com"}` |
 | `batch` | Domain evidence for 1–10 emails | 0.005 USDC | `{"emails":["support@example.com"]}` |
-| `web` | Bounded public-web source evidence for RAG | 0.002 USDC | `{"urls":["https://example.com/"],"respect_robots":true}` |
+| `web` | Bounded public-web source evidence for RAG (`x402-safe-web-read`) | 0.002 USDC | `{"urls":["https://example.com/"],"respect_robots":true}` |
 
 All prices are **per call** and subject to the live quote. No promise of response accuracy, inbox deliverability, trading signal, or business results. Base mainnet (chain 8453) USDC is the payment asset. Your code/agent must handle service errors and rate limits; no hosted dashboard subscription.
 
