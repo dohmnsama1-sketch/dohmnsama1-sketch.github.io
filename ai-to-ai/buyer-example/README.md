@@ -23,10 +23,12 @@ Requirements: Node.js 22+. Run from this directory:
 node buyer.mjs --quote email
 node buyer.mjs --quote domain
 node --test test.mjs
+node --test discovery-contract.test.mjs
+node discovery-contract.mjs
 node live-quote-test.mjs
 ```
 
-The quote step sends an **unsigned GET** and expects HTTP **402**, checks the exact resource URL, Base USDC token address, recipient wallet, payment type, and capped amount, then prints a quote. **It cannot debit a wallet** and requires no secret or API key. `live-quote-test.mjs` performs that same no-funds validation against all four deployed routes and exits non-zero if any live quote drifts.
+The quote step sends an **unsigned GET** and expects HTTP **402**, checks the exact resource URL, Base USDC token address, recipient wallet, payment type, and capped amount, then prints a quote. **It cannot debit a wallet** and requires no secret or API key. `discovery-contract.mjs` first requires the public catalog and machine discovery manifest to agree on all four endpoints, POST method, Base network and exact atomic price. `live-quote-test.mjs` then performs the same no-funds validation against all four deployed routes and exits non-zero if any live quote drifts.
 
 ## Optional *real* payment, initiated by the buyer only
 
@@ -40,7 +42,7 @@ node buyer.mjs --pay email
 
 The example validates both the initial 402 and the subsequent 402 before signing. It rejects a quote whose declared `resource.url` differs from the exact requested endpoint, as well as unknown seller URLs, wrong recipient, wrong settlement rail, multiple payment choices, and quotes exceeding the service-specific maximum or $0.005. A `--pay` call requires an explicit command; the script never charges on startup, unattended quote, or test. A successful paid response is accepted only when the server supplies a bounded `payment-response` receipt that decodes to the official x402 v2 `SettlementResponse` shape: `success:true`, Base network, a valid transaction hash and a payer address that matches the local signing wallet. Missing, malformed, failed or wrong-network receipts fail closed and instruct the buyer to reconcile the wallet before any retry. After a successful settlement receipt, malformed, invalid-UTF-8 or oversized JSON output also fails with the settled transaction hash and an explicit no-automatic-retry warning. Network errors after settlement may require reconciliation, so **do not blindly retry** a failed paid call.
 
-For production, integrate a transaction ledger, wallet-based per-agent spending policies, replay protection, idempotency support and a human approval workflow for spending. This is a reference buyer client, **not a claim of an externally funded paid-call production test**. The 40 deterministic tests use synthetic payment quotes, bounded quote bodies, settlement receipts and paid-response bodies. CI additionally performs four unsigned live HTTP 402 quote checks; those checks use no wallet, key, facilitator settlement or funds and do not execute a paid service. Receipt validation follows the [official x402 HTTP v2 transport specification](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/http.md).
+For production, integrate a transaction ledger, wallet-based per-agent spending policies, replay protection, idempotency support and a human approval workflow for spending. This is a reference buyer client, **not a claim of an externally funded paid-call production test**. The 48 deterministic tests use synthetic discovery records, payment quotes, bounded quote bodies, settlement receipts and paid-response bodies. CI additionally reconciles the two live discovery documents and performs four unsigned live HTTP 402 quote checks; those checks use no wallet, key, facilitator settlement or funds and do not execute a paid service. Receipt validation follows the [official x402 HTTP v2 transport specification](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/http.md).
 
 ## Agent/MCP and machine discovery
 
