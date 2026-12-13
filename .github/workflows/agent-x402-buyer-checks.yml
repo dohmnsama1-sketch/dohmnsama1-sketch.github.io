@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: "22"
       - name: Pure local tests — no network, no wallet, no funds
-        run: node --test ai-to-ai/buyer-example/test.mjs
+        run: node --test ai-to-ai/buyer-example/test.mjs ai-to-ai/buyer-example/discovery-contract.test.mjs
+      - name: Public catalog and x402 manifest contract — no wallet, no funds
+        run: node ai-to-ai/buyer-example/discovery-contract.mjs
       - name: Live unsigned 402 quotes — no wallet, no key, no funds
         run: node ai-to-ai/buyer-example/live-quote-test.mjs
