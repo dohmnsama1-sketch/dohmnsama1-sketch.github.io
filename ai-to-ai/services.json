@@ -91,7 +91,7 @@
       "price_usdc": 0.002,
       "price_atomic": "2000",
       "payment_network": "eip155:8453",
-      "path": "true402-web-read/invoke",
+      "path": "x402-safe-web-read",
       "method": "POST",
       "example": {
         "urls": [
@@ -103,7 +103,7 @@
         "Up to three public HTTPS URLs",
         "Public web only; protections and site access rules apply"
       ],
-      "endpoint": "https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/true402-web-read/invoke"
+      "endpoint": "https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-safe-web-read"
     }
   ]
 }
