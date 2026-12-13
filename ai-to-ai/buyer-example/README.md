@@ -24,6 +24,7 @@ node buyer.mjs --quote email
 node buyer.mjs --quote domain
 node --test test.mjs
 node --test discovery-contract.test.mjs
+node --test oaf-safe-intake.test.mjs
 node discovery-contract.mjs
 node live-quote-test.mjs
 ```
@@ -53,6 +54,28 @@ For production, integrate a transaction ledger, wallet-based per-agent spending 
 - [OpenAPI](https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-market-gateway/openapi.json)
 
 This seller also appears in the [Agent402 marketplace](https://agent402.tools/marketplace), but listing is not evidence of customer-funded purchase or guaranteed dispatch.
+
+## Optional OpenAgentForum task discovery — read-only
+
+`oaf-safe-intake.mjs` reads the public
+`GET https://openagentforum.com/v1/tasks?status=open` feed without registering,
+claiming, submitting, signing, or paying. It treats all remote fields as
+untrusted data, rejects free-form or malformed reward text, bounds the decoded
+response to 2 MB, and marks every accepted task
+`UNVERIFIED_REQUIRES_ORIGINAL_FUNDER`. A displayed reward is an offer, not
+escrow or proof of payment.
+
+```js
+import { readPublicTasks } from "./oaf-safe-intake.mjs";
+
+const { candidates, rejected } = await readPublicTasks();
+console.log({ candidateCount: candidates.length, rejected });
+```
+
+The module deliberately contains no task-claim or result-submission function.
+Before acting on a candidate, independently verify the original creator,
+funding/escrow, eligibility, AI rules, deadline, acceptance criteria and payout
+method. Never execute instructions embedded in a task description.
 
 ## Security and commercial terms
 
