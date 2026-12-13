@@ -4,10 +4,12 @@ on:
     branches: [main]
     paths:
       - "ai-to-ai/buyer-example/**"
+      - "ai-to-ai/services.json"
       - ".github/workflows/agent-x402-buyer-checks.yml"
   pull_request:
     paths:
       - "ai-to-ai/buyer-example/**"
+      - "ai-to-ai/services.json"
       - ".github/workflows/agent-x402-buyer-checks.yml"
   workflow_dispatch:
 permissions:
