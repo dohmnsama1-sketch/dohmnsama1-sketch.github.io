@@ -12,7 +12,7 @@ export const ROUTES = Object.freeze({
   email: Object.freeze({slug:'x402-email-verify-evidence',max:1000n,body:{email:'support@example.com'}}),
   domain: Object.freeze({slug:'x402-domain-company-enrich',max:3000n,body:{domain:'example.com'}}),
   batch: Object.freeze({slug:'x402-email-verify-batch',max:5000n,body:{emails:['support@example.com','sales@example.com']}}),
-  web: Object.freeze({slug:'true402-web-read/invoke',max:2000n,body:{urls:['https://example.com/'],respect_robots:true}}),
+  web: Object.freeze({slug:'x402-safe-web-read',max:2000n,body:{urls:['https://example.com/'],respect_robots:true}}),
 });
 export function quoteFromHeadersOrBody(headerValue, data) {
   let challenge = data;
