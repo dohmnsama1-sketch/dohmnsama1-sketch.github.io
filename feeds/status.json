@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-15",
+  "today_riyadh": "2026-12-16",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -32,7 +32,7 @@
       "board": "Free Templates & Spreadsheets",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 10,
+      "items_in_feed": 11,
       "url": "https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml"
     },
     "ai-productivity-tools": {
@@ -67,7 +67,7 @@
       "board": "Etsy & Shopify Marketing Calendar",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 2,
+      "items_in_feed": 3,
       "url": "https://dohmnsama1-sketch.github.io/feeds/etsy-shopify-marketing-calendar.xml"
     },
     "job-search-tips-application-tracker": {
@@ -95,7 +95,7 @@
       "board": "Pricing Handmade Items & Etsy Tips",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 6,
+      "items_in_feed": 7,
       "url": "https://dohmnsama1-sketch.github.io/feeds/pricing-handmade-items-etsy-tips.xml"
     },
     "home-organization-inventory": {
