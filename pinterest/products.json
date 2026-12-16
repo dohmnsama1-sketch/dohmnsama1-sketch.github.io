@@ -183,7 +183,10 @@
         "One-click printable insurance report by room"
       ],
       "note": "Keeps records; it is not insurance and does not file claims.",
-      "related": []
+      "related": [
+        "pantry",
+        "stayready"
+      ]
     },
     "pantry": {
       "slug": "pantrypilot",
@@ -199,7 +202,10 @@
         "'What can I cook?' ranks recipes by what you already have"
       ],
       "note": "One HTML file; your recipes stay on your device.",
-      "related": []
+      "related": [
+        "homevault",
+        "stayready"
+      ]
     },
     "stayready": {
       "slug": "aiphm",
@@ -215,7 +221,10 @@
         "Cleaner pay and maintenance log"
       ],
       "note": "Not affiliated with Airbnb or VRBO.",
-      "related": []
+      "related": [
+        "homevault",
+        "pantry"
+      ]
     },
     "fcc": {
       "slug": "unsebi",
@@ -251,7 +260,14 @@
         "100 AI Prompts + Freelance Rate Calculator"
       ],
       "note": "Excel, Google Sheets, Notion, PDF and Word files.",
-      "related": []
+      "related": [
+        "crm",
+        "budget-full",
+        "calendar",
+        "prompts",
+        "rate"
+      ],
+      "related_heading": "Included products"
     },
     "budget-lite": {
       "slug": "free-budget-tracker",

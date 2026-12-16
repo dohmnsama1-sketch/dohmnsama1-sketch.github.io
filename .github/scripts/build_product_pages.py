@@ -105,10 +105,10 @@ def build(data: dict) -> list[str]:
             r = prods.get(rk)
             if not r:
                 continue
-            rp = "Free" if r["price"] == 0 else (f"{money(r['price'])} ({money(round(r['price']*(100-pct)/100,2))} with {code})" if code else money(r["price"]))
+            rp = ("مجاني" if ar else "Free") if r["price"] == 0 else (f"{money(r['price'])} ({money(round(r['price']*(100-pct)/100,2))} with {code})" if code else money(r["price"]))
             rel += (f'<a class="card" href="/p/{rk}/"><img src="/img/p/{r["img"]}" alt="" width="110" height="62" loading="lazy">'
                     f'<div><b>{e(r["name"])}</b><span>{e(rp)}</span></div></a>')
-        more_h = ("خطوتك التالية" if ar else ("Next step after the free file" if free else "Also useful"))
+        more_h = p.get("related_heading") or ("خطوتك التالية" if ar else ("Next step after the free file" if free else "Also useful"))
         more = f'<div class="more"><h2>{more_h}</h2>{rel}</div>' if rel else ""
         details = gum(p, key, None, False, "landing-details")
         title = f"{p['name']} – {'Free' if free else money(p['price'])}"
@@ -145,7 +145,7 @@ def build(data: dict) -> list[str]:
 {more}
 </main>
 <div class="sticky"><span>{e(p['name'])}</span>{sticky_btn}</div>
-<footer><div class="wrap"><a href="/tools/">Tools</a> · <a href="/free/">Free</a> · <a href="/books/">Books</a> · <a href="/guides/">Guides</a> · Solo &amp; Co. Files you download and fill in; not tax, legal or financial advice.</div></footer>
+<footer><div class="wrap">{'<a href="/tools/">الأدوات</a> · <a href="/free/">المجاني</a> · <a href="/books/">الكتب</a> · <a href="/guides/">الأدلة</a> · Solo &amp; Co. ملفات تحمّلها وتعبّئها بنفسك؛ ليست استشارة ضريبية أو قانونية أو مالية.' if ar else '<a href="/tools/">Tools</a> · <a href="/free/">Free</a> · <a href="/books/">Books</a> · <a href="/guides/">Guides</a> · Solo &amp; Co. Files you download and fill in; not tax, legal or financial advice.'}</div></footer>
 {JS}
 </body></html>
 """
