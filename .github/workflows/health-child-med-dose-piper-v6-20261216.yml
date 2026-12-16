@@ -1,0 +1,59 @@
+name: Health child medicine licensed Piper segment repair v6
+"on":
+  push:
+    paths:
+      - ".github/workflows/health-child-med-dose-piper-v6-20261216.yml"
+      - ".github/scripts/health_child_med_dose_piper_v6.py"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repair_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PIPER_VOICE_REV: "613b6e5ad36ddca4e70e171957291483dc244d9f"
+      ASR_MODEL_REV: "536b0662742c02347bc0e980a01041f333bce120"
+      GH_TOKEN: "${{ github.token }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Recover exact hybrid v4 checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16926968178/zip" > prior.zip
+          echo "997bb99d6b150e26378e920cb4ce9eb55fc05ec18c901138d478bf15caeb51ac  prior.zip" | sha256sum --check -
+          mkdir -p prior
+          unzip -q prior.zip -d prior
+          echo "a152ca52a3d27bc13ed29dffa22f53fe4f1b6792e7796037b01ccde4353d4740  prior/output/YHS_CHILD_MED_DOSE_hybrid_v4.wav" | sha256sum --check -
+      - name: Install pinned Piper and independent ASR runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1
+          python -m pip install --upgrade pip
+          python -m pip install piper-tts==1.9.2 numpy==2.4.6 scipy==1.17.0 soundfile==0.14.0 huggingface_hub==2.5.0 faster-whisper==1.2.1
+          mkdir -p evidence output model-cache
+          python -m pip freeze > evidence/pip-freeze.txt
+          python -m piper_tts --version > evidence/piper-version.txt
+      - name: Repair only segment 3 and audit exact final WAV
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/health_child_med_dose_piper_v6.py
+          ffmpeg -v error -i output/YHS_CHILD_MED_DOSE_piper_segment03_v6.wav -f null -
+          sha256sum output/YHS_CHILD_MED_DOSE_piper_segment03_v6.wav > evidence/output-sha256.txt
+      - name: Preserve exact candidates, final WAV, attribution, and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-CHILD-MED-DOSE-piper-segment03-v6-20261216
+          path: |
+            output/*.wav
+            evidence/*
+          if-no-files-found: error
+          retention-days: 7
