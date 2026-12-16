@@ -106,12 +106,13 @@ def build(data: dict) -> list[str]:
             if not r:
                 continue
             rp = ("مجاني" if ar else "Free") if r["price"] == 0 else (f"{money(r['price'])} ({money(round(r['price']*(100-pct)/100,2))} with {code})" if code else money(r["price"]))
+            rname = (p.get("related_labels") or {}).get(rk) or r["name"]
             rel += (f'<a class="card" href="/p/{rk}/"><img src="/img/p/{r["img"]}" alt="" width="110" height="62" loading="lazy">'
-                    f'<div><b>{e(r["name"])}</b><span>{e(rp)}</span></div></a>')
+                    f'<div><b>{e(rname)}</b><span>{e(rp)}</span></div></a>')
         more_h = p.get("related_heading") or ("خطوتك التالية" if ar else ("Next step after the free file" if free else "Also useful"))
         more = f'<div class="more"><h2>{more_h}</h2>{rel}</div>' if rel else ""
         details = gum(p, key, None, False, "landing-details")
-        title = f"{p['name']} – {'Free' if free else money(p['price'])}"
+        title = f"{p['name']} – {('مجاني' if ar else 'Free') if free else money(p['price'])}"
         ld = {"@context": "https://schema.org", "@type": "Product", "name": p["name"], "image": SITE + img,
               "description": p["sub"], "brand": {"@type": "Brand", "name": "Solo & Co."},
               "offers": {"@type": "Offer", "price": f"{p['price']:.2f}", "priceCurrency": "USD",
@@ -139,7 +140,7 @@ def build(data: dict) -> list[str]:
 <p class="sub">{e(p['sub'])}</p>
 <div class="buy">{price_html}{btn}</div>
 <p class="fine">{e(fine)}</p>
-<a data-g href="{e(buy)}" rel="noopener"><img class="cover" src="{img}" alt="{e(p['name'])} preview" width="1005" height="565" fetchpriority="high"></a>
+<a data-g href="{e(buy)}" rel="noopener"><img class="cover" src="{img}" alt="{e(p['name'])} {'معاينة' if ar else 'preview'}" width="1005" height="565" fetchpriority="high"></a>
 <ul class="b">{bullets}</ul>
 <p class="note">{e(p['note'])} <a data-g href="{e(details)}" rel="noopener">{'التفاصيل الكاملة على Gumroad' if ar else 'Full details on Gumroad'}</a></p>
 {more}
