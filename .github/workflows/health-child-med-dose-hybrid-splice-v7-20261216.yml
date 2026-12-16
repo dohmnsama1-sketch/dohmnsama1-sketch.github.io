@@ -1,0 +1,62 @@
+name: Health child medicine cross-engine token splice repair v7
+"on":
+  push:
+    paths:
+      - ".github/workflows/health-child-med-dose-hybrid-splice-v7-20261216.yml"
+      - ".github/scripts/health_child_med_dose_hybrid_splice_v7.py"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repair_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ASR_MODEL_REV: "536b0662742c02347bc0e980a01041f333bce120"
+      GH_TOKEN: "${{ github.token }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Recover exact source artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16926968178/zip" > v4.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16952331623/zip" > v5.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16956027004/zip" > v6.zip
+          echo "997bb99d6b150e26378e920cb4ce9eb55fc05ec18c901138d478bf15caeb51ac  v4.zip" | sha256sum --check -
+          echo "cd47c4ed3201b959b00e269f5757a73e7e4a5ec5d67a8d9b991bb5c6b70d93a9  v5.zip" | sha256sum --check -
+          echo "72801385c318061798fb9e4919c79c553f0db4dee447b0aa6b4f93717549eed0  v6.zip" | sha256sum --check -
+          mkdir -p v4 v5 v6
+          unzip -q v4.zip -d v4
+          unzip -q v5.zip -d v5
+          unzip -q v6.zip -d v6
+      - name: Install pinned independent ASR runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1
+          python -m pip install --upgrade pip
+          python -m pip install numpy==2.4.6 soundfile==0.14.0 huggingface_hub==2.5.0 faster-whisper==1.2.1
+          mkdir -p evidence output model-cache
+          python -m pip freeze > evidence/pip-freeze.txt
+      - name: Splice verified phrases and audit exact final WAV
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/health_child_med_dose_hybrid_splice_v7.py
+          ffmpeg -v error -i output/YHS_CHILD_MED_DOSE_hybrid_token_splice_v7.wav -f null -
+          sha256sum output/YHS_CHILD_MED_DOSE_hybrid_token_splice_v7.wav > evidence/output-sha256.txt
+      - name: Preserve exact repaired WAV and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-CHILD-MED-DOSE-hybrid-token-splice-v7-20261216
+          path: |
+            output/*.wav
+            evidence/*
+          if-no-files-found: error
+          retention-days: 7
