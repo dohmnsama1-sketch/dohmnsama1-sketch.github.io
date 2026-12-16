@@ -1,0 +1,63 @@
+name: Health child medicine word-splice audio repair v5
+"on":
+  push:
+    paths:
+      - ".github/workflows/health-child-med-dose-word-splice-v5-20261216.yml"
+      - ".github/scripts/health_child_med_dose_word_splice_v5.py"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repair_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      KOKORO_COMMIT: "df50e07df746aec0bd7a6f237752d7109ace0b3d"
+      NABRA_MODEL_REV: "adf6abf35c46db5f2b08803b5067a12c759b1ee1"
+      ASR_MODEL_REV: "536b0662742c02347bc0e980a01041f333bce120"
+      GH_TOKEN: "${{ github.token }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Recover exact hybrid v4 checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16926968178/zip" > prior.zip
+          echo "997bb99d6b150e26378e920cb4ce9eb55fc05ec18c901138d478bf15caeb51ac  prior.zip" | sha256sum --check -
+          mkdir -p prior
+          unzip -q prior.zip -d prior
+          echo "a152ca52a3d27bc13ed29dffa22f53fe4f1b6792e7796037b01ccde4353d4740  prior/output/YHS_CHILD_MED_DOSE_hybrid_v4.wav" | sha256sum --check -
+      - name: Install pinned Nabra and independent ASR runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg libsndfile1
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "kokoro @ git+https://github.com/Oddadmix/kokoro.git@$KOKORO_COMMIT"
+          python -m pip install numpy==2.4.6 soundfile==0.14.0 huggingface_hub==2.5.0 misaki==0.9.4 camel-tools==1.6.0 faster-whisper==1.2.1
+          curl --fail --location --silent --show-error "https://gist.githubusercontent.com/Oddadmix/dc699f7942a9516ce29d4842c7aed756/raw/827b541c892a862f9ef3b44006a6e27b100d1bdd/arabic_g2p.py" --output arabic_g2p.py
+          mkdir -p evidence output model-cache
+          sha256sum arabic_g2p.py > evidence/arabic-g2p-sha256.txt
+          python -m pip freeze > evidence/pip-freeze.txt
+      - name: Rebuild only failed phrases and audit exact final WAV
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$GITHUB_WORKSPACE" python .github/scripts/health_child_med_dose_word_splice_v5.py
+          ffmpeg -v error -i output/YHS_CHILD_MED_DOSE_word_splice_v5.wav -f null -
+          sha256sum output/YHS_CHILD_MED_DOSE_word_splice_v5.wav > evidence/output-sha256.txt
+      - name: Preserve exact WAV candidates and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-CHILD-MED-DOSE-word-splice-audio-v5-20261216
+          path: |
+            output/*.wav
+            evidence/*
+          if-no-files-found: error
+          retention-days: 7
