@@ -25,6 +25,12 @@ jobs:
           repository: dohmnsama1-sketch/dohmnsama1-sketch.github.io
           run-id: 49847130013
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Normalize preserved artifact layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f source_artifact/output/YHS_ANEMIA_silma_sentence_v1.wav
+          cp source_artifact/output/YHS_ANEMIA_silma_sentence_v1.wav source_artifact/YHS_ANEMIA_silma_sentence_v1.wav
       - name: Install pinned independent ASR runtime
         shell: bash
         run: |
