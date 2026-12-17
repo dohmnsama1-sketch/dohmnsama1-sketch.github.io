@@ -59,7 +59,7 @@ probs = [float(w.probability) for w in words if w.probability is not None]
 marks = dict.fromkeys(map(ord, "ًٌٍَُِّْـ"), None)
 def basic_norm(value: str) -> str:
     value = unicodedata.normalize("NFKC", value).translate(marks).lower()
-    value = re.sub(r"[^\u0600-\u06FFa-z0-9 ]+", " ", value)
+    # Arabic punctuation lives inside the Arabic Unicode block; remove it\n    # symmetrically from reference and observation before lexical comparison.\n    value = re.sub(r"[،؛؟۔]+", " ", value)\n    value = re.sub(r"[^\u0600-\u06FFa-z0-9 ]+", " ", value)
     return " ".join(value.split())
 
 def clinical_norm(value: str) -> str:
