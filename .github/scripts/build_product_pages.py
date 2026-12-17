@@ -112,7 +112,12 @@ def build(data: dict) -> list[str]:
         more_h = p.get("related_heading") or ("خطوتك التالية" if ar else ("Next step after the free file" if free else "Also useful"))
         more = f'<div class="more"><h2>{more_h}</h2>{rel}</div>' if rel else ""
         details = gum(p, key, None, False, "landing-details")
-        title = f"{p['name']} – {('مجاني' if ar else 'Free') if free else money(p['price'])}"
+        free_word = 'مجاني' if ar else 'Free'
+        name_says_free = (free_word in p['name']) if ar else bool(re.search(r'\bfree\b', p['name'], re.I))
+        if free and name_says_free:
+            title = p['name']
+        else:
+            title = f"{p['name']} – {free_word if free else money(p['price'])}"
         ld = {"@context": "https://schema.org", "@type": "Product", "name": p["name"], "image": SITE + img,
               "description": p["sub"], "brand": {"@type": "Brand", "name": "Solo & Co."},
               "offers": {"@type": "Offer", "price": f"{p['price']:.2f}", "priceCurrency": "USD",
