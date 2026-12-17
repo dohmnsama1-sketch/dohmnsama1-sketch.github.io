@@ -1,0 +1,64 @@
+name: Health anemia targeted sentence repair v3
+"on":
+  push:
+    paths:
+      - ".github/workflows/health-anemia-targeted-sentence-repair-20261217.yml"
+      - ".github/scripts/health_anemia_targeted_sentence_repair_20261217.py"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+env:
+  SILMA_CODE_COMMIT: "409fb713514bad72613993258012aecc3ae67785"
+  SILMA_MODEL_REV: "226dd7a65cadf51f9a6dbe3953fc89003b3844d5"
+jobs:
+  repair_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Recover verified source WAV and sentence segments
+        uses: actions/download-artifact@v4
+        with:
+          name: YHS-ANEMIA-audio-v1-20261216
+          path: source_artifact
+          repository: dohmnsama1-sketch/dohmnsama1-sketch.github.io
+          run-id: 49847130013
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install pinned isolated synthesis and ASR runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1
+          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
+          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
+          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
+          test -s silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./silma-tts
+          python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1 numpy==2.3.5
+          mkdir -p evidence-repair output-repair model-cache-repair
+          python -m pip freeze > evidence-repair/pip-freeze.txt
+      - name: Re-synthesise only failed sentences and run exact-final QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(sha256sum source_artifact/output/YHS_ANEMIA_silma_sentence_v1.wav | cut -d' ' -f1)" = "f2438ef9225e6bb477387afdfb6284c95fa5c5faa9cf3c4c0357ae89dfff6217"
+          python .github/scripts/health_anemia_targeted_sentence_repair_20261217.py
+          sha256sum output-repair/*.wav > evidence-repair/output-sha256.txt
+          cp silma-tts/LICENSE evidence-repair/SILMA-code-license.txt
+          cp silma-tts/README.md evidence-repair/SILMA-upstream-README.md
+      - name: Preserve repaired WAV, candidates, and hash-bound QA
+        uses: actions/upload-artifact@v4
+        with:
+          name: YHS-ANEMIA-audio-v3-targeted-repair-20261217
+          path: |
+            output-repair/*
+            evidence-repair/*
+          if-no-files-found: error
+          retention-days: 7
