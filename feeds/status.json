@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-18",
+  "today_riyadh": "2026-12-19",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -32,7 +32,7 @@
       "board": "Free Templates & Spreadsheets",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 11,
+      "items_in_feed": 12,
       "url": "https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml"
     },
     "ai-productivity-tools": {
@@ -60,7 +60,7 @@
       "board": "ChatGPT Prompts for Freelancers & Sellers",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 0,
+      "items_in_feed": 1,
       "url": "https://dohmnsama1-sketch.github.io/feeds/chatgpt-prompts-freelancers-sellers.xml"
     },
     "etsy-shopify-marketing-calendar": {
