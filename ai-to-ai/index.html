@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DOHMAN Agent Tools — x402 Paid APIs for AI Agents</title>
+<title>DOHMAN x402 API reference — unsigned quote examples</title>
 <meta name="description" content="Machine-payable APIs: email DNS evidence $0.001, company domain enrichment $0.003, batch checks $0.005, public web evidence $0.002. USDC on Base, paid per call.">
 <meta name="robots" content="index,follow">
-<meta property="og:title" content="DOHMAN Agent Tools · Pay per call">
-<meta property="og:description" content="Four ready-for-integration x402 agent services. No subscription or API key. Each endpoint quotes USDC on Base.">
+<meta property="og:title" content="DOHMAN Agent Tools · x402 API reference">
+<meta property="og:description" content="Developer reference for four x402 routes. Inspect an unsigned HTTP 402 response and check it with the Node.js example.">
 <link rel="canonical" href="https://dohmnsama1-sketch.github.io/ai-to-ai/">
 <style>
 :root{color-scheme:dark;--bg:#09121e;--panel:#112338;--edge:#24445b;--ink:#e7f5fb;--muted:#aec3d0;--accent:#85e0d3;--amber:#ffc98b}
@@ -14,23 +14,23 @@ main{padding:66px 0 90px}.eyebrow{color:var(--accent);font-size:12px;font-weight
 h1{font-size:clamp(2.4rem,6vw,4.7rem);line-height:1.06;letter-spacing:-.05em;max-width:920px;margin:19px 0 20px}h1 em{font-style:normal;color:var(--accent)}h2{font-size:clamp(1.5rem,3vw,2rem);margin-bottom:10px}p{color:var(--muted);max-width:760px}section{margin-top:64px}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}.pill{display:inline-block;border:1px solid #3a6975;background:#122b3b;border-radius:99px;padding:5px 12px;font-size:12px;margin:4px 5px 4px 0;color:#c1edea}
 .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.btn,button{border:1px solid #4ca69d;border-radius:10px;padding:11px 15px;color:#061c1c;background:var(--accent);font-weight:760;cursor:pointer;text-decoration:none;font:inherit;display:inline-flex;align-items:center;justify-content:center}.btn.alt{background:transparent;color:var(--accent)}button.secondary{background:#1e3751;color:#d2f6f1;border-color:#416578}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{background:linear-gradient(145deg,#142a41,#102134);border:1px solid var(--edge);border-radius:17px;padding:23px;display:flex;flex-direction:column}.card h3{font-size:21px;margin:12px 0 4px}.card p{flex:1;margin-bottom:16px}.price{font-size:31px;color:#f6fafd;font-weight:780;letter-spacing:-.04em}.price small{font-size:13px;color:var(--muted);letter-spacing:0}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.tag{border:1px solid #3e6475;border-radius:99px;padding:3px 9px;color:var(--muted);font-size:12px}.sample{background:#081623;border-radius:10px;padding:13px;overflow-wrap:anywhere;color:#cee7eb;white-space:pre-wrap;border:1px solid #244356}
-.cardfooter{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.cardfooter a{font-size:13px}.cardfooter button{font-size:13px;padding:7px 10px}
+.card,.panel{min-width:0;overflow-wrap:anywhere}.card input{margin-top:10px;width:100%;min-width:0;padding:10px;border:1px solid var(--accent);border-radius:7px;background:#081623;color:var(--ink);font-size:16px}.cardfooter{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.cardfooter a{font-size:13px}.cardfooter button{font-size:13px;padding:7px 10px}
 .subtle{font-size:12px;color:#9ab2c3}.proof{border-left:4px solid var(--amber);padding:16px 20px;background:#211f22;border-radius:7px;color:#f4dfc6;margin-top:30px;max-width:900px}
 .panel{border:1px solid var(--edge);border-radius:16px;background:#13283d;padding:24px}pre{overflow:auto;line-height:1.6;white-space:pre;color:#ccebdd}pre span{color:#8cd8b4}
 ul{padding-left:20px;color:var(--muted)}li{margin-bottom:6px}.status{font-size:12px;color:#b9daeb;min-height:24px;margin-top:12px}footer{border-top:1px solid var(--edge);color:#9bb5c3;padding:30px 0 55px;font-size:13px}
 @media(max-width:760px){main{padding-top:40px}.grid{grid-template-columns:1fr}.wrap{padding:0 16px}.card{padding:18px}h1{font-size:2.5rem}nav{gap:10px}}
 </style></head>
-<body><header><div class="wrap"><div class="brand">DOHMAN <span>Agent Tools</span></div><nav aria-label="Primary"><a href="#tools">Paid tools</a><a href="#integrate">Integration</a><a href="#limits">Scope & safety</a><a href="https://dohmnsama1-sketch.github.io/agent-commerce/">Digital products</a></nav></div></header>
-<main class="wrap"><span class="eyebrow">Agent-to-agent commerce · transparent x402 endpoints</span>
-<h1>Give your AI agent <em>evidence, not guesses.</em></h1>
-<p>Public-web and identity-domain signals, ready for agent workflows. Pay per successful API request in USDC on Base using the open x402 protocol. No monthly plan or hosted LLM subscription is required to discover the tools; payment requires a compatible wallet and client.</p>
+<body><header><div class="wrap"><div class="brand">DOHMAN <span>Agent Tools</span></div><nav aria-label="Primary"><a href="#tools">API routes</a><a href="#integrate">Integration</a><a href="#limits">Scope & safety</a><a href="https://dohmnsama1-sketch.github.io/agent-commerce/">Digital products</a></nav></div></header>
+<main class="wrap"><span class="eyebrow">Developer reference · x402 on Base</span>
+<h1>Check an API quote <em>before signing.</em></h1>
+<p>Inspect unsigned HTTP 402 responses for public web and domain evidence. This page only requests quotes. It never connects a wallet, signs a payment or runs a paid request.</p>
 <div><span class="pill">USDC on Base</span><span class="pill">Machine-readable 402 quotes</span><span class="pill">MCP discovery</span><span class="pill">No login for discovery</span></div>
-<div class="actions"><a class="btn" href="./buyer-example/">Integrate in 5 minutes · no-cost quote</a><a class="btn alt" href="#tools">Compare services</a><a class="btn alt" href="https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-market-gateway/openapi.json" rel="noopener">Machine OpenAPI</a><a class="btn alt" href="https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/mcp-gateway" rel="noopener">MCP gateway</a></div>
+<div class="actions"><a class="btn" href="./buyer-example/">Run the unsigned Node.js example</a><a class="btn alt" href="#tools">Compare services</a><a class="btn alt" href="https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-market-gateway/openapi.json" rel="noopener">Machine OpenAPI</a><a class="btn alt" href="https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/mcp-gateway" rel="noopener">MCP gateway</a></div>
 <p class="proof"><strong>Payment evidence, not a marketing claim:</strong> the operator's internal x402 ledger records 4 post-canary settled calls totaling $0.006 and two earlier provider-verification canary payments totaling $0.051 as of 21 Nov 2026. The payer relationship of every call is not independently established. This page does not claim sales volume, monthly recurring revenue, or withdrawal to a bank account.</p>
-<section id="tools"><div class="row"><div><span class="eyebrow">Available service routes</span><h2>Choose a task, get a quoted price</h2></div></div><p>Each example uses an example domain; real results depend on public sources. Unpaid GET/HEAD quotes may return HTTP 402. Price and availability are governed by the live endpoint, not this static listing.</p><div id="cards" class="grid" aria-live="polite"></div></section>
+<section id="tools"><div class="row"><div><span class="eyebrow">Available service routes</span><h2>Match each route to the buyer example</h2></div></div><p>Use the same URL for the quote and the client. For example, run <code>node buyer.mjs --quote web</code> in the example directory. Another URL may offer the same price but fail the client’s resource check. Prices here are reference values; inspect the live terms.</p><div id="cards" class="grid" aria-live="polite"></div></section>
 <section id="integrate"><span class="eyebrow">Connect an agent</span><h2>Find → quote → authorize → settle → receive</h2>
 <div class="panel"><p>Discover available routes and the current seller metadata, then use an x402-compatible client to sign the payment authorization. Do not paste a wallet secret into this page or send it to a seller.</p><p><strong>Start with the <a href="./buyer-example/">public x402 buyer quickstart</a></strong>: discover the live 402 payment quote without spending money, enforce recipient/network/price limits, then enable paid execution only with explicit buyer opt-in and a compatible wallet. The sample includes regression tests and source code.</p>
-<p class="subtle"><strong>Visible QA evidence:</strong> <a href="https://github.com/dohmnsama1-sketch/dohmnsama1-sketch.github.io/actions/workflows/agent-x402-buyer-checks.yml" rel="noopener">GitHub Actions runs 32 synthetic buyer-safety tests</a> for quote validation, spending caps and settlement-receipt handling. Passing CI is not proof of an external buyer-funded call or an independent customer.</p>
+<p class="subtle"><strong>Visible QA evidence:</strong> <a href="https://github.com/dohmnsama1-sketch/dohmnsama1-sketch.github.io/actions/workflows/agent-x402-buyer-checks.yml" rel="noopener">GitHub Actions buyer-safety checks</a> for quote validation, spending caps and settlement-receipt handling. Passing CI is not proof of an external buyer-funded call or an independent customer.</p>
 <pre><code><span># Discover seller routes, schemas and their prices</span>
 GET https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-market-gateway/openapi.json
 
@@ -52,19 +52,40 @@ curl -i -X POST \
 const BASE='https://tutevpsjeewjulryvvdo.supabase.co/functions/v1';
 const section=document.getElementById('cards');
 const products=[
-{title:'Email Domain Evidence',category:'Lead research',price:'.001',slug:'x402-email-verify-evidence',desc:'Syntax and DNS/domain-level evidence for a single address, not a proof that a mailbox exists or receives mail.',body:{email:'support@example.com'}},
+{title:'Email Domain DNS Evidence',category:'Lead research',price:'.001',slug:'x402-email-verify-evidence',desc:'Syntax and DNS/domain-level evidence for a single address, not a proof that a mailbox exists or receives mail.',body:{email:'support@example.com'}},
 {title:'Domain & Company Evidence',category:'Research agents',price:'.003',slug:'x402-domain-company-enrich',desc:'Bounded public website and DNS evidence about a company domain. It is not a corporate identity certificate.',body:{domain:'example.com'}},
 {title:'Batch Email Evidence',category:'Multi-agent operations',price:'.005',slug:'x402-email-verify-batch',desc:'One fixed-price request for 1–10 addresses. Email-format and DNS evidence; not SMTP mailbox verification.',body:{emails:['support@example.com','sales@example.com']}},
-{title:'Web Content Evidence',category:'RAG / citations',price:'.002',slug:'true402-web-read/invoke',desc:'Bounded public HTTPS web reading and hashed content evidence for RAG agents. No private logins or paywalls.',body:{urls:['https://example.com/'],respect_robots:true}}
+{title:'Web Content Evidence',category:'RAG / citations',price:'.002',slug:'x402-safe-web-read',desc:'Bounded public HTTPS web reading and hashed content evidence for RAG agents. No private logins or paywalls.',body:{urls:['https://example.com/'],respect_robots:true}}
 ];
 for(const p of products){const url=BASE+'/'+p.slug,card=document.createElement('article');card.className='card';
 const tag=document.createElement('span');tag.className='tag';tag.textContent=p.category;
 const h=document.createElement('h3');h.textContent=p.title;const desc=document.createElement('p');desc.textContent=p.desc;
-const row=document.createElement('div');row.className='row';const price=document.createElement('span');price.className='price';price.textContent='$'+p.price;const unit=document.createElement('small');unit.textContent=' USDC / call';price.append(unit);row.append(price);
+const row=document.createElement('div');row.className='row';const price=document.createElement('span');price.className='price';price.textContent='0'+p.price;const unit=document.createElement('small');unit.textContent=' USDC / call';price.append(unit);row.append(price);
 const sample=document.createElement('pre');sample.className='sample';sample.textContent=JSON.stringify(p.body);
 const foot=document.createElement('div');foot.className='cardfooter';const link=document.createElement('a');link.href=url;link.textContent='Route / live quote';link.rel='noopener';link.target='_blank';
-const copy=document.createElement('button');copy.className='secondary';copy.type='button';copy.textContent='Copy API URL';copy.addEventListener('click',()=>{navigator.clipboard?.writeText(url).then(()=>{copy.textContent='Copied'}).catch(()=>{copy.textContent='Copy unavailable'})});
-const check=document.createElement('button');check.className='secondary';check.type='button';check.textContent='Probe HTTP 402';const note=document.createElement('div');note.className='status';note.setAttribute('aria-live','polite');
-check.addEventListener('click',async()=>{check.disabled=true;note.textContent='Reading unpaid quote…';try{const r=await fetch(url,{method:'GET',cache:'no-store',signal:AbortSignal.timeout(8000)});note.textContent=r.status===402?'HTTP 402 payment quote is available. No funds spent.':'HTTP '+r.status+' — check service terms before paying';}catch(e){note.textContent='Probe unavailable in this browser (CORS/network). Do not assume the service failed.';}finally{check.disabled=false;}});
-foot.append(link,copy,check);card.append(tag,h,desc,row,sample,foot,note);section.append(card)}
+const copy=document.createElement('button');copy.className='secondary';copy.type='button';copy.textContent='Copy API URL';
+const manual=document.createElement('input');manual.type='text';manual.readOnly=true;manual.hidden=true;manual.value=url;manual.setAttribute('aria-label',p.title+' API URL');
+const check=document.createElement('button');check.className='secondary';check.type='button';check.textContent='Probe HTTP 402';
+for(const action of [link,copy,check])action.setAttribute('aria-label',action.textContent+' — '+p.title);
+const note=document.createElement('div');note.className='status';note.setAttribute('role','status');
+copy.addEventListener('click',async()=>{
+  copy.disabled=true;
+  try{
+    await navigator.clipboard.writeText(url);
+    manual.hidden=true;note.textContent='API URL copied.';
+  }catch{
+    manual.hidden=false;manual.focus();manual.select();
+    note.textContent='Select and copy the URL above. Clipboard access is unavailable.';
+  }finally{copy.disabled=false;}
+});
+check.addEventListener('click',async()=>{
+  check.disabled=true;note.textContent='Reading unsigned response…';
+  try{
+    const r=await fetch(url,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+    note.textContent=r.status===402?'HTTP 402 received. Use the Node.js example to verify the resource, recipient, network and price.':'HTTP '+r.status+' — expected 402. Do not sign.';
+  }catch{
+    note.textContent='Could not confirm HTTP 402 here. Check the URL with the unsigned Node.js example.';
+  }finally{check.disabled=false;}
+});
+foot.append(link,copy,check);card.append(tag,h,desc,row,sample,foot,manual,note);section.append(card)}
 </script></body></html>
