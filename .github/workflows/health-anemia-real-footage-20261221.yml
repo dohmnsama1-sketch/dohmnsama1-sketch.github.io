@@ -26,7 +26,9 @@ jobs:
         run: |
           mkdir -p voice
           gh run download 50108770654 --repo dohmnsama1-sketch/dohmnsama1-sketch.github.io --name YHS-ANEMIA-audio-v3-targeted-repair-20261217 --dir voice
-          test "$(sha256sum voice/output/YHS_ANEMIA_silma_targeted_repair_v3.wav | cut -d' ' -f1)" = "f32e3b3825a4d275d090ec44a35e10e51655cc22cdb06c34db20b4bd26002f6d"
+          audio_path="$(find voice -type f -name YHS_ANEMIA_silma_targeted_repair_v3.wav -print -quit)"
+          test -n "$audio_path"
+          test "$(sha256sum "$audio_path" | cut -d' ' -f1)" = "f32e3b3825a4d275d090ec44a35e10e51655cc22cdb06c34db20b4bd26002f6d"
       - name: Install pinned render and independent ASR runtime
         run: |
           sudo apt-get update -qq
