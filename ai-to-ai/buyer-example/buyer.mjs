@@ -51,37 +51,74 @@ export function requirePaymentReceipt(headerValue,expectedNetwork=CHAIN,expected
   if(expectedPayer!==null&&(!/^0x[0-9a-fA-F]{40}$/.test(String(expectedPayer))||receipt.payer.toLowerCase()!==String(expectedPayer).toLowerCase()))throw Error('Payment receipt payer does not match signing wallet');
   return Object.freeze({success:true,transaction:receipt.transaction,network:receipt.network,payer:receipt.payer});
 }
-export async function readBoundedJson(response,maxBytes=40000,label='JSON body') {
-  if(!response||typeof response.arrayBuffer!=='function')throw Error(label+' is unavailable');
+// Bound decoded bytes as they arrive, even without Content-Length. Never
+// await a remote stream's cancellation: it may itself fail to finish.
+async function readBytes(response,maxBytes,label,timeoutMs=15000) {
+  const body=response?.body;
+  if(!body||typeof body.getReader!=='function'||body.locked)throw Error(label+' is unavailable');
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<=0||maxBytes>1_000_000)throw Error('Invalid response limit');
   const declared=response.headers?.get?.('content-length');
-  if(declared!==null&&declared!==undefined&&/^\d+$/.test(declared)&&Number(declared)>maxBytes)throw Error(label+' exceeds '+maxBytes+' bytes');
-  let bytes;
-  try {bytes=await response.arrayBuffer()} catch {throw Error(label+' could not be read')}
-  if(bytes.byteLength>maxBytes)throw Error(label+' exceeds '+maxBytes+' bytes');
+  const reader=body.getReader();
+  let done=false,timer;
+  try{
+    if(declared!=null&&/^\d+$/.test(declared)&&Number(declared)>maxBytes)throw Error(label+' exceeds '+maxBytes+' bytes');
+    const result=new Uint8Array(maxBytes);
+    // Race the entire read, not every chunk, so a fragmented response
+    // does not accumulate one pending timer reaction per chunk.
+    const consume=async()=>{
+      let used=0,empty=0;
+      while(true){
+        let part;
+        try{part=await reader.read()}catch{throw Error(label+' could not be read')}
+        if(part.done){done=true;return result.subarray(0,used)}
+        if(!(part.value instanceof Uint8Array))throw Error(label+' could not be read');
+        if(part.value.byteLength>maxBytes-used)throw Error(label+' exceeds '+maxBytes+' bytes');
+        empty=part.value.byteLength===0?empty+1:0;
+        if(empty>64)throw Error(label+' stream made no progress');
+        result.set(part.value,used);
+        used+=part.value.byteLength;
+      }
+    };
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' timed out')),timeoutMs)});
+    return await Promise.race([consume(),deadline]);
+  }finally{
+    clearTimeout(timer);
+    if(!done)void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+}
+function parseBytes(bytes,label) {
   let text;
   try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)} catch {throw Error(label+' is not valid UTF-8')}
   try {return JSON.parse(text)} catch {throw Error(label+' is not valid JSON')}
 }
+export async function readBoundedJson(response,maxBytes=40000,label='JSON body') {
+  return parseBytes(await readBytes(response,maxBytes,label),label);
+}
 export async function readSettledJson(response,transaction,maxBytes=1_000_000) {
-  const settled='Settlement already reported success in '+transaction+'; ';
-  const fail=reason=>Error(settled+reason+'; do not retry automatically');
-  if(!response||typeof response.arrayBuffer!=='function')throw fail('paid response body is unavailable');
-  const declared=response.headers?.get?.('content-length');
-  if(declared!==null&&declared!==undefined&&/^\d+$/.test(declared)&&Number(declared)>maxBytes)throw fail('paid response exceeds '+maxBytes+' bytes');
-  let bytes;
-  try {bytes=await response.arrayBuffer()} catch {throw fail('paid response body could not be read')}
-  if(bytes.byteLength>maxBytes)throw fail('paid response exceeds '+maxBytes+' bytes');
-  let text;
-  try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)} catch {throw fail('paid response is not valid UTF-8')}
-  try {return JSON.parse(text)} catch {throw fail('paid response is not valid JSON')}
+  try{return await readBoundedJson(response,maxBytes,'paid response')}
+  catch(e){throw Error('Settlement already reported success in '+transaction+'; '+e.message+'; do not retry automatically')}
+}
+// Validate once and give the SDK just the checked bytes, never an unbounded clone.
+async function readChallenge(response,route) {
+  if(response.status!==402)throw Error('Expected HTTP 402');
+  const header=response.headers.get('payment-required');
+  const bytes=response.body===null?null:await readBytes(response,40000,'Payment quote',9000);
+  const terms=validateQuote(quoteFromHeadersOrBody(header,header||!bytes?null:parseBytes(bytes,'Payment quote')),route);
+  return {bytes,terms};
+}
+export async function checkedChallenge(response,route) {
+  const {bytes}=await readChallenge(response,route);
+  const headers=new Headers(response.headers);
+  for(const name of ['content-length','content-encoding','transfer-encoding'])headers.delete(name);
+  return new Response(bytes,{status:402,headers});
 }
 async function readQuote(url,route) {
   const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),9000);
   try {
     const res=await fetch(url,{method:'GET',redirect:'manual',signal:ctrl.signal,headers:{accept:'application/json'}});
     if(res.status!==402)throw Error('Expected unpaid HTTP 402, got '+res.status);
-    const obj=await readBoundedJson(res,40000,'Payment quote').catch(()=>null);
-    return validateQuote(quoteFromHeadersOrBody(res.headers.get('payment-required'),obj),route);
+    return (await readChallenge(res,route)).terms;
   } finally {clearTimeout(t)}
 }
 export async function main(argv=process.argv.slice(2)) {
@@ -101,8 +138,7 @@ export async function main(argv=process.argv.slice(2)) {
     if(actual!==url)throw Error('Refusing request to unexpected endpoint');
     const result=await fetch(urlOrRequest,{...init,redirect:'manual'});
     if(result.status===402){
-      const body=await result.clone().json().catch(()=>null);
-      validateQuote(quoteFromHeadersOrBody(result.headers.get('payment-required'),body),route);
+      return checkedChallenge(result,route);
     } else if(result.status>=300&&result.status<400)throw Error('Refusing redirect');
     return result;
   };

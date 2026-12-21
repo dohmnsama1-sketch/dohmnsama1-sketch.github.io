@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ROUTES,permittedService,quoteFromHeadersOrBody,readBoundedJson,readSettledJson,requirePaymentReceipt,validateQuote} from './buyer.mjs';
+import {checkedChallenge,ROUTES,permittedService,quoteFromHeadersOrBody,readBoundedJson,readSettledJson,requirePaymentReceipt,validateQuote} from './buyer.mjs';
 const good={x402Version:2,resource:{url:'https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/x402-email-verify-evidence'},accepts:[{scheme:'exact',network:'eip155:8453',amount:'1000',asset:'0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',payTo:'0xcfFC976906D38aA752937C9785Ed4f3FD046a946'}]};
 const clone=x=>JSON.parse(JSON.stringify(x));
 test('valid single correct quote',()=>assert.equal(validateQuote(good,ROUTES.email).usd,.001));
@@ -49,4 +49,82 @@ test('reads bounded JSON after settlement',async()=>assert.deepEqual(await readS
 test('rejects malformed paid JSON after settlement with no-retry warning',async()=>await assert.rejects(readSettledJson(new Response('not-json'),paidTx),/Settlement already reported success.*not valid JSON.*do not retry automatically/));
 test('rejects oversized paid output after settlement with no-retry warning',async()=>await assert.rejects(readSettledJson(new Response('x'.repeat(33)),paidTx,32),/Settlement already reported success.*exceeds 32 bytes.*do not retry automatically/));
 test('rejects oversized payment-required header',()=>assert.throws(()=>quoteFromHeadersOrBody('x'.repeat(40001),good),/exceeds limits/));
+
+function fragments(chunks,options={}) {
+  const state={reads:0,cancelled:false};
+  const stream=new ReadableStream({
+    pull(controller){
+      if(state.reads===chunks.length)return controller.close();
+      controller.enqueue(chunks[state.reads++]);
+    },
+    cancel(){state.cancelled=true}
+  },{highWaterMark:0});
+  return {state,response:new Response(stream,options)};
+}
+test('stop at first excess chunk after settlement and preserve transaction',async()=>{
+  const {state,response}=fragments(Array.from({length:50},()=>new Uint8Array(32)));
+  await assert.rejects(readSettledJson(response,paidTx,64),error=>
+    error.message.includes(paidTx)&&/exceeds 64 bytes.*do not retry automatically/.test(error.message));
+  assert.deepEqual(state,{reads:3,cancelled:true});
+  assert.equal(response.body.locked,false);
+});
+test('preflight oversized content length cancels before the first read',async()=>{
+  const {state,response}=fragments([new Uint8Array(5)],{headers:{'content-length':'5'}});
+  await assert.rejects(readBoundedJson(response,4),/exceeds/);
+  assert.deepEqual(state,{reads:0,cancelled:true});
+});
+test('ignore underreported lengths and enforce the actual byte cap',async()=>{
+  const {state,response}=fragments([new Uint8Array(6),new Uint8Array(1)],{headers:{'content-length':'1'}});
+  await assert.rejects(readBoundedJson(response,5),/exceeds/);
+  assert.deepEqual(state,{reads:1,cancelled:true});
+});
+test('honor exact byte limit across split UTF-8 characters',async()=>{
+  const data={message:'تم'}, bytes=new TextEncoder().encode(JSON.stringify(data));
+  const {state,response}=fragments(Array.from(bytes,b=>Uint8Array.of(b)));
+  assert.deepEqual(await readSettledJson(response,paidTx,bytes.length),data);
+  assert.equal(state.cancelled,false);
+});
+test('settled stalled read times out, cancels and preserves the no-retry message',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let cancelled=false;
+  const response=new Response(new ReadableStream({cancel(){cancelled=true}}));
+  const result=readSettledJson(response,paidTx);
+  t.mock.timers.tick(15001);
+  await assert.rejects(result,/Settlement already reported success.*timed out.*do not retry automatically/);
+  assert.ok(cancelled);assert.equal(response.body.locked,false);
+});
+test('stream failures after settlement do not disclose underlying errors',async()=>{
+  const response=new Response(new ReadableStream({pull(c){c.error(Error('internal detail'))}}));
+  await assert.rejects(readSettledJson(response,paidTx),e=>
+    !e.message.includes('internal detail')&&/could not be read.*do not retry automatically/.test(e.message));
+});
+test('unproductive response is cancelled even with no declared length',async()=>{
+  const {response,state}=fragments(Array.from({length:100},()=>new Uint8Array(0)));
+  await assert.rejects(readBoundedJson(response),/no progress/);
+  assert.equal(state.cancelled,true);
+});
+test('SDK can consume a checked 402 body once with the original response drained',async()=>{
+  const r=new Response(JSON.stringify(good),{status:402,headers:{'content-encoding':'gzip','content-length':'100'}});
+  const replay=await checkedChallenge(r,ROUTES.email);
+  assert.ok(r.bodyUsed);assert.equal(replay.status,402);
+  assert.equal(replay.headers.get('content-encoding'),null);
+  assert.equal(replay.headers.get('content-length'),null);
+  assert.deepEqual(await replay.json(),good);
+});
+test('header-only payment challenge survives the SDK handoff',async()=>{
+  const v=Buffer.from(JSON.stringify(good)).toString('base64');
+  const r=new Response(null,{status:402,headers:{'payment-required':v}});
+  const replay=await checkedChallenge(r,ROUTES.email);
+  assert.equal(replay.headers.get('payment-required'),v);
+  assert.equal(await replay.text(),'');
+});
+test('even a valid header cannot bypass the 402 body cap',async()=>{
+  const v=Buffer.from(JSON.stringify(good)).toString('base64');
+  const {response,state}=fragments([new Uint8Array(40001),new Uint8Array(1)],{status:402,headers:{'payment-required':v}});
+  await assert.rejects(checkedChallenge(response,ROUTES.email),/exceeds 40000/);
+  assert.deepEqual(state,{reads:1,cancelled:true});
+});
+test('resource guard still blocks cross-service challenges',async()=>{
+  await assert.rejects(checkedChallenge(new Response(JSON.stringify(good),{status:402}),ROUTES.web),/resource URL mismatch/);
+});
 
