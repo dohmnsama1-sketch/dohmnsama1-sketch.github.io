@@ -189,7 +189,14 @@
         "creator",
         "copy",
         "text",
-        "templates"
+        "templates",
+        "كابشن",
+        "كابشنات",
+        "قالب منشور",
+        "قوالب منشورات",
+        "نصوص منشورات",
+        "نص منشور",
+        "وصف منشور"
       ],
       "constraints": "Editable text only, not post automation or account access.",
       "availability": "published_at_last_audit",

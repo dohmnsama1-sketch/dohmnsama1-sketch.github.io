@@ -20,4 +20,19 @@ check('all quality-cleared products visible on empty search',()=>assert.equal(ra
 check('different currencies retained',()=>assert.ok(products.some(p=>p.currency==='EUR')&&products.some(p=>p.currency==='USD')));
 check('no paid API or fake A2A dependency',()=>{const src=fs.readFileSync(new URL('./app.mjs',import.meta.url),'utf8');assert.ok(!/localStorage|document\.cookie|payment_intent|fetch\(['"]https:\/\//.test(src))});
 check('site includes mobility',()=>{const s=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');assert.ok(/@media\(max-width/.test(s)&&/aria-live/.test(s)&&!/value=\"healthcare\"/.test(s))});
+for (const q of ['كابشن عربي','قوالب منشورات إنستغرام','كابشنات انستقرام',
+                 'قوالب منشورات عربية','قَوَالِب المَنْشُورَات','الكـابشن','نصوص المنشورات']) {
+  check('Arabic search: '+q,()=>{
+    const matches=rankProducts(products,q);
+    assert.deepEqual(matches.map(p=>p.id),['caption-templates']);
+    const p=matches[0], link=new URL(buyerUrl(p.checkout_url));
+    assert.deepEqual([p.amount,p.currency,link.origin+link.pathname],
+      [5,'EUR','https://dohmnsama.gumroad.com/l/cihou']);
+  });
+}
+check('Arabic search respects category',()=>assert.deepEqual(rankProducts(products,'كابشن','developer'),[]));
+check('no generic or unrelated Arabic intent match',()=>{
+  for (const q of ['قوالب ضريبة القيمة المضافة','عربي','إدارة حساب إنستغرام','جدولة منشورات انستغرام','مقاطع انستغرام'])
+    assert.deepEqual(rankProducts(products,q),[],q);
+});
 console.log(`${n} deterministic tests passed`);
