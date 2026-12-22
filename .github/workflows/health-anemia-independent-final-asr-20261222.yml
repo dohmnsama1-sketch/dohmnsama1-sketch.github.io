@@ -1,4 +1,4 @@
-name: Health anemia independent final ASR QA
+name: Health anemia large-v3 all-clinical ASR QA
 on:
   push:
     paths:
@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: health-anemia-independent-final-asr-20261222
+  group: health-anemia-large-v3-all-clinical-20261222
   cancel-in-progress: false
 jobs:
   qa:
@@ -34,14 +34,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --disable-pip-version-check faster-whisper==1.2.1 huggingface_hub==1.33.0
-      - name: Verify exact final with independent larger model
+      - name: Verify exact final with large-v3 and expanded clinical gate
         run: |
           python .github/scripts/health_anemia_independent_final_asr_qa.py
       - name: Preserve independent QA evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: YHS-ANEMIA-independent-final-asr-qa-20261222
+          name: YHS-ANEMIA-large-v3-all-clinical-qa-20261222
           path: evidence-independent-asr/
           if-no-files-found: warn
           retention-days: 7
