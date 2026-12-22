@@ -1,0 +1,47 @@
+name: Health anemia independent final ASR QA
+on:
+  push:
+    paths:
+      - '.github/workflows/health-anemia-independent-final-asr-20261222.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: health-anemia-independent-final-asr-20261222
+  cancel-in-progress: false
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out exact QA source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Retrieve exact existing final artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p source
+          gh run download 50854019551 --repo dohmnsama1-sketch/dohmnsama1-sketch.github.io --name YHS-ANEMIA-real-footage-candidate-20261221 --dir source
+          final_path="$(find source -type f -name YHS-ANEMIA-real-footage-candidate-20261221.mp4 -print -quit)"
+          test -n "$final_path"
+          test "$(sha256sum "$final_path" | cut -d' ' -f1)" = "bde1f9606f293d72d1cfd735647e865ad073916752bf4bb791c7d2ffd0ae5338"
+      - name: Install pinned independent ASR runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --disable-pip-version-check faster-whisper==1.2.1 huggingface_hub==1.33.0
+      - name: Verify exact final with independent larger model
+        run: |
+          python .github/scripts/health_anemia_independent_final_asr_qa.py
+      - name: Preserve independent QA evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: YHS-ANEMIA-independent-final-asr-qa-20261222
+          path: evidence-independent-asr/
+          if-no-files-found: warn
+          retention-days: 7
