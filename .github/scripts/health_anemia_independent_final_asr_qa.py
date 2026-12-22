@@ -63,7 +63,7 @@ subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(final), "-f", "nul
 from faster_whisper import WhisperModel
 from huggingface_hub import HfApi, snapshot_download
 
-model_repo = "Systran/faster-whisper-medium"
+model_repo = "Systran/faster-whisper-large-v3"
 model_revision = HfApi().model_info(model_repo).sha
 model_path = snapshot_download(model_repo, revision=model_revision)
 model = WhisperModel(model_path, device="cpu", compute_type="int8", local_files_only=True)
@@ -92,7 +92,11 @@ concepts = {
     "cbc": ["سي بي سي", "cbc"],
     "haemoglobin": ["الهيموغلوبين", "الهيموجلوبين"],
     "iron_deficiency": ["نقص الحديد"],
+    "bleeding": ["بنزف", "نزف"],
     "vitamins": ["نقص فيتامينات", "نقص الفيتامينات"],
+    "inflammation": ["التهاب"],
+    "chronic_disease": ["مرض مزمن"],
+    "inherited_disorder": ["اضطراب وراثي"],
     "do_not_self_start_iron": ["لا تبدا مكمل الحديد"],
     "medical_evaluation": ["تقييما طبيا", "تقييم طبي"],
 }
@@ -130,7 +134,7 @@ result = {
     "missing_critical_concepts": missing,
     "mean_word_probability": mean_probability,
     "low_probability_fraction": low_probability_fraction,
-    "status": "INDEPENDENT_FINAL_ASR_PASS" if passed else "HOLD_INDEPENDENT_FINAL_ASR",
+    "status": "LARGE_V3_ALL_CLINICAL_PASS" if passed else "HOLD_LARGE_V3_ALL_CLINICAL",
     "source_final_qa_artifact_id": 17460262992,
     "source_final_render_run_id": 50854019551,
     "mp4_mutated": False,
