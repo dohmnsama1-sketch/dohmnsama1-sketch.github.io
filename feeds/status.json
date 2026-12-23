@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-22",
+  "today_riyadh": "2026-12-23",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -95,7 +95,7 @@
       "board": "Pricing Handmade Items & Etsy Tips",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 7,
+      "items_in_feed": 9,
       "url": "https://dohmnsama1-sketch.github.io/feeds/pricing-handmade-items-etsy-tips.xml"
     },
     "home-organization-inventory": {
@@ -109,7 +109,7 @@
       "board": "Saudi Freelancer & VAT Tools",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 11,
+      "items_in_feed": 12,
       "url": "https://dohmnsama1-sketch.github.io/feeds/saudi-freelancer-vat-tools.xml"
     },
     "large-print-puzzle-books": {
