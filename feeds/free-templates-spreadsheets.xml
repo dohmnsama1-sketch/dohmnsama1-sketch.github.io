@@ -8,7 +8,7 @@
     <description>New pins for the Free Templates &amp; Spreadsheets board. Tools and books by Dodiabak Studio.</description>
     <language>en-us</language>
     <ttl>1440</ttl>
-    <lastBuildDate>Fri, 25 Dec 2026 14:05:00 +0000</lastBuildDate>
+    <lastBuildDate>Sat, 26 Dec 2026 14:05:00 +0000</lastBuildDate>
     <generator>dohmnsama1-pinterest-rss</generator>
     <atom:link href="https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml" rel="self" type="application/rss+xml"/>
     <item>
@@ -170,6 +170,16 @@
       <enclosure url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-25-vat-free-2.jpg" type="image/jpeg" length="217291"/>
       <media:content url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-25-vat-free-2.jpg" type="image/jpeg" medium="image" width="1000" height="1500"/>
       <media:title>مراقب حد ضريبة القيمة المضافة مجانًا للمستقل (إكسل) — مجانًا</media:title>
+    </item>
+    <item>
+      <title>2027 Habit Tracker Spreadsheet: The Never Miss Twice Rule</title>
+      <description>A 12-month habit tracker spreadsheet built on the never-miss-twice rule: miss one day, do the 2-minute version, and keep going. Excel (imports into Google Sheets) plus a printable recovery card. I'm the maker. Tap to see the preview, $9 instant download.</description>
+      <link>https://dohmnsama1-sketch.github.io/p/habit/?utm_source=pinterest&amp;utm_medium=rss&amp;utm_campaign=xgzula&amp;utm_content=y12-2026-12-26-habit-1</link>
+      <guid isPermaLink="false">https://dohmnsama1-sketch.github.io/feeds/item/y12-2026-12-26-habit-1</guid>
+      <pubDate>Sat, 26 Dec 2026 14:00:00 +0000</pubDate>
+      <enclosure url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-26-habit-1.jpg" type="image/jpeg" length="175430"/>
+      <media:content url="https://dohmnsama1-sketch.github.io/pins/pinterest/y12-2026-12-26-habit-1.jpg" type="image/jpeg" medium="image" width="1000" height="1500"/>
+      <media:title>2027 Habit Tracker Spreadsheet: The Never Miss Twice Rule</media:title>
     </item>
   </channel>
 </rss>
