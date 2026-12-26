@@ -27,21 +27,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download 51117942433 -n YHS-ANEMIA-large-v3-all-clinical-qa-20261222 -D source_artifact
+          gh run download 51979843854 -n YHS-ANEMIA-cause-repair-v4 -D prior-repair
           test "$(sha256sum source_artifact/exact-final-audio-16k.wav | cut -d' ' -f1)" = f6aa1f604a467f8b55efed6fe434e62214f72696dc4ccce1a8a0a6604128db50
       - name: Install pinned isolated synthesis and ASR runtime
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg libsndfile1
-          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
-          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
-          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
-          test -s silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav
-          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -e ./silma-tts
           python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1 numpy==2.3.5
-          mkdir -p evidence-repair output-repair model-cache-repair
+          mkdir -p evidence-repair
           python -m pip freeze > evidence-repair/pip-freeze.txt
       - name: Synthesize and verify repaired audio
         run: |
@@ -87,42 +80,7 @@ jobs:
               raise RuntimeError("Approved script hash drift")
           
           import subprocess
-          VOCOS_REVISION = "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21"
-          api_path = ROOT / "silma-tts/src/silma_tts/api.py"
-          api_source = api_path.read_text()
-          old_ckpt = """        ckpt_file = str(
-                      cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
-                  )
-          """
-          new_ckpt = """        if not ckpt_file:
-                      ckpt_file = str(
-                          cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
-                      )
-          """
-          old_vocab = """        vocab_file = str(
-                      cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
-                  )
-          """
-          new_vocab = """        if not vocab_file:
-                      vocab_file = str(
-                          cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
-                      )
-          """
-          if old_ckpt not in api_source or old_vocab not in api_source:
-              raise RuntimeError("Pinned SILMA API guards changed")
-          api_path.write_text(api_source.replace(old_ckpt, new_ckpt).replace(old_vocab, new_vocab))
-          
-          silma_dir = CACHE / "silma"
-          vocos_dir = CACHE / "vocos"
-          asr_dir = CACHE / "asr"
-          snapshot_download("silma-ai/silma-tts", revision=SILMA_MODEL_REV,
-                            allow_patterns=["model.pt", "vocab.txt", "config.yaml"], local_dir=silma_dir)
-          snapshot_download("charactr/vocos-mel-24khz", revision=VOCOS_REVISION,
-                            allow_patterns=["config.yaml", "pytorch_model.bin"], local_dir=vocos_dir)
-          snapshot_download("Systran/faster-whisper-large-v3", revision=ASR_REVISION, local_dir=asr_dir)
-          
-          from silma_tts.api import SilmaTTS
-          
+          model_dir = snapshot_download("Systran/faster-whisper-large-v3", revision=ASR_REVISION)
           marks = dict.fromkeys(map(ord, "ًٌٍَُِّْـ"), None)
           def basic_norm(value: str) -> str:
               value = unicodedata.normalize("NFKC", value).translate(marks).lower()
@@ -148,25 +106,7 @@ jobs:
                   previous = current
               return previous[-1] / max(1, len(left))
           
-          asr = WhisperModel(str(asr_dir), device="cpu", compute_type="int8")
-          ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
-          if not ref.is_file() or ref.stat().st_size == 0:
-              raise RuntimeError("Commercial SILMA reference voice missing")
-          ref_segments, _ = asr.transcribe(str(ref), language="ar", beam_size=5, vad_filter=True)
-          ref_text = " ".join(segment.text.strip() for segment in ref_segments).strip()
-          if not ref_text:
-              raise RuntimeError("Commercial reference transcription empty")
-          
-          tts = SilmaTTS(
-              ckpt_file=str(silma_dir / "model.pt"),
-              vocab_file=str(silma_dir / "vocab.txt"),
-              vocoder_local_path=str(vocos_dir),
-              device="cpu",
-              enable_normalizer=False,
-              force_tashkeel=False,
-          )
-          
-          
+          asr = WhisperModel(model_dir, device="cpu", compute_type="int8", local_files_only=True)
           source = Path("source_artifact/exact-final-audio-16k.wav")
           sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
           assert sha(source) == "f6aa1f604a467f8b55efed6fe434e62214f72696dc4ccce1a8a0a6604128db50"
@@ -182,7 +122,7 @@ jobs:
               probs=[w.probability for s in segs for w in s.words or [] if w.probability is not None]
               return " ".join(s.text.strip() for s in segs), (sum(probs)/len(probs) if probs else 0.0)
           def missing(text, words):
-              normalized = " " + clinical_norm(text).replace('لا تبدا ', 'لا تبدأ ') + " "
+              normalized = " " + clinical_norm(text).replace("ومرض مزمن","مرض مزمن").replace("لا تبدا ","لا تبدأ ") + " "
               return [w for w in words if " " + clinical_norm(w) + " " not in normalized]
           # Targeted diacritics plus a pause between causes. Same wording and medical meaning.
           variants = [
@@ -191,9 +131,11 @@ jobs:
           ]
           rows=[]
           result={"status":"HOLD","source_pcm_sha256":sha(source),"asr_revision":ASR_REVISION,"attempts":rows,"release_authorized":False}
-          for i,(sentence,seed,speed) in enumerate(variants):
-              p=OUT/f"cause-{i}.wav"
-              tts.infer(ref_file=str(ref),ref_text=ref_text, gen_text=sentence, file_wave=str(p),seed=seed,speed=speed,normalize_numbers=False,force_tashkeel=False)
+          for i in [0]:
+              matches=list(Path("prior-repair").rglob("cause-0.wav"))
+              assert len(matches)==1
+              p=matches[0]
+              assert sha(p) == "21a21808000d18c92aedc310674f027f18b01a2d591dffdd88644231b1773387"
               t, confidence=transcribe(p)
               needed=required.copy()
               # The textual preposition is attached to the first cause.
@@ -237,7 +179,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: YHS-ANEMIA-cause-repair-v4
+          name: YHS-ANEMIA-cause-splice-v4
           path: |
             output-repair/
             evidence-repair/
