@@ -1,0 +1,244 @@
+name: Health anemia isolated cause-sentence repair v4
+on:
+  push:
+    paths: ['.github/workflows/health-anemia-cause-repair-v4.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: health-anemia-cause-repair-v4
+  cancel-in-progress: false
+env:
+  SILMA_CODE_COMMIT: '409fb713514bad72613993258012aecc3ae67785'
+  SILMA_MODEL_REV: '226dd7a65cadf51f9a6dbe3953fc89003b3844d5'
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Retrieve exact reference PCM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51117942433 -n YHS-ANEMIA-large-v3-all-clinical-qa-20261222 -D source_artifact
+          test "$(sha256sum source_artifact/exact-final-audio-16k.wav | cut -d' ' -f1)" = f6aa1f604a467f8b55efed6fe434e62214f72696dc4ccce1a8a0a6604128db50
+      - name: Install pinned isolated synthesis and ASR runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1
+          git clone https://github.com/SILMA-AI/silma-tts.git silma-tts
+          git -C silma-tts checkout "$SILMA_CODE_COMMIT"
+          test "$(git -C silma-tts rev-parse HEAD)" = "$SILMA_CODE_COMMIT"
+          test -s silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav
+          python -m pip install torch==2.7.1+cpu torchaudio==2.7.1+cpu torchvision==0.22.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./silma-tts
+          python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1 numpy==2.3.5
+          mkdir -p evidence-repair output-repair model-cache-repair
+          python -m pip freeze > evidence-repair/pip-freeze.txt
+      - name: Synthesize and verify repaired audio
+        run: |
+          python - <<'PY'
+          from __future__ import annotations
+          
+          import hashlib
+          import json
+          import os
+          import re
+          import unicodedata
+          from pathlib import Path
+          
+          import numpy as np
+          import soundfile as sf
+          from faster_whisper import WhisperModel
+          from huggingface_hub import snapshot_download
+          
+          ROOT = Path.cwd()
+          SOURCE_ROOT = ROOT / "source_artifact"
+          SOURCE_OUTPUT = SOURCE_ROOT / "output"
+          OUT = ROOT / "output-repair"
+          EVIDENCE = ROOT / "evidence-repair"
+          CACHE = ROOT / "model-cache-repair"
+          for directory in (OUT, EVIDENCE, CACHE):
+              directory.mkdir(exist_ok=True)
+          
+          SILMA_CODE_COMMIT = os.environ["SILMA_CODE_COMMIT"]
+          SILMA_MODEL_REV = os.environ["SILMA_MODEL_REV"]
+          ASR_REVISION = "edaa852ec7e145841d8ffdb056a99866b5f0a478"
+          EXPECTED_SOURCE_SHA256 = "f2438ef9225e6bb477387afdfb6284c95fa5c5faa9cf3c4c0357ae89dfff6217"
+          SCRIPT_SHA256 = "caf480a84d649679ed1e302b10f081b159893769bc55ebd30ca722daf42fbc67"
+          
+          sentence_texts = [
+              "التعب شائع، لكنه لا يثبت وحده وجود فقر الدم؛ وله أسباب كثيرة، وقد يكون فقر الدم الخفيف بلا أعراض.",
+              "يبدأ التقييم عادة بتحليل الدم الشامل سي بي سي، وقراءة الهيموغلوبين وحجم كريات الدم، ثم يحدد الطبيب الفحوص التالية بحسب النتيجة والتاريخ الصحي.",
+              "نقص الحديد سبب محتمل، لكنه ليس السبب الوحيد؛ فقد يرتبط فقر الدم بنزف، أو نقص فيتامينات، أو التهاب ومرض مزمن، أو اضطراب وراثي.",
+              "لا تبدأ مكمل الحديد اعتمادا على التعب فقط.",
+              "إذا استمر التعب، أو صاحبه ضيق نفس أو دوخة أو خفقان، اطلب تقييما طبيا لتحديد السبب بدل التخمين.",
+          ]
+          reference_text = " ".join(sentence_texts)
+          if hashlib.sha256(reference_text.encode("utf-8")).hexdigest() != SCRIPT_SHA256:
+              raise RuntimeError("Approved script hash drift")
+          
+          import subprocess
+          VOCOS_REVISION = "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21"
+          api_path = ROOT / "silma-tts/src/silma_tts/api.py"
+          api_source = api_path.read_text()
+          old_ckpt = """        ckpt_file = str(
+                      cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
+                  )
+          """
+          new_ckpt = """        if not ckpt_file:
+                      ckpt_file = str(
+                          cached_path(f"hf://silma-ai/silma-tts/model.pt", cache_dir=hf_cache_dir)
+                      )
+          """
+          old_vocab = """        vocab_file = str(
+                      cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
+                  )
+          """
+          new_vocab = """        if not vocab_file:
+                      vocab_file = str(
+                          cached_path(f"hf://silma-ai/silma-tts/vocab.txt", cache_dir=hf_cache_dir)
+                      )
+          """
+          if old_ckpt not in api_source or old_vocab not in api_source:
+              raise RuntimeError("Pinned SILMA API guards changed")
+          api_path.write_text(api_source.replace(old_ckpt, new_ckpt).replace(old_vocab, new_vocab))
+          
+          silma_dir = CACHE / "silma"
+          vocos_dir = CACHE / "vocos"
+          asr_dir = CACHE / "asr"
+          snapshot_download("silma-ai/silma-tts", revision=SILMA_MODEL_REV,
+                            allow_patterns=["model.pt", "vocab.txt", "config.yaml"], local_dir=silma_dir)
+          snapshot_download("charactr/vocos-mel-24khz", revision=VOCOS_REVISION,
+                            allow_patterns=["config.yaml", "pytorch_model.bin"], local_dir=vocos_dir)
+          snapshot_download("Systran/faster-whisper-large-v3", revision=ASR_REVISION, local_dir=asr_dir)
+          
+          from silma_tts.api import SilmaTTS
+          
+          marks = dict.fromkeys(map(ord, "ًٌٍَُِّْـ"), None)
+          def basic_norm(value: str) -> str:
+              value = unicodedata.normalize("NFKC", value).translate(marks).lower()
+              value = re.sub(r"[،؛؟۔]+", " ", value)
+              value = re.sub(r"[^\u0600-\u06FFa-z0-9 ]+", " ", value)
+              return " ".join(value.split())
+          
+          def clinical_norm(value: str) -> str:
+              value = basic_norm(value)
+              value = re.sub(r"\bcbc\b", "سي بي سي", value)
+              value = value.replace("الهيموجلوبين", "الهيموغلوبين")
+              return " ".join(value.split())
+          
+          def word_error_rate(reference: str, observed: str) -> float:
+              left = clinical_norm(reference).split()
+              right = clinical_norm(observed).split()
+              previous = list(range(len(right) + 1))
+              for i, a in enumerate(left, 1):
+                  current = [i]
+                  for j, b in enumerate(right, 1):
+                      current.append(min(current[-1] + 1, previous[j] + 1,
+                                         previous[j - 1] + (a != b)))
+                  previous = current
+              return previous[-1] / max(1, len(left))
+          
+          asr = WhisperModel(str(asr_dir), device="cpu", compute_type="int8")
+          ref = ROOT / "silma-tts/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav"
+          if not ref.is_file() or ref.stat().st_size == 0:
+              raise RuntimeError("Commercial SILMA reference voice missing")
+          ref_segments, _ = asr.transcribe(str(ref), language="ar", beam_size=5, vad_filter=True)
+          ref_text = " ".join(segment.text.strip() for segment in ref_segments).strip()
+          if not ref_text:
+              raise RuntimeError("Commercial reference transcription empty")
+          
+          tts = SilmaTTS(
+              ckpt_file=str(silma_dir / "model.pt"),
+              vocab_file=str(silma_dir / "vocab.txt"),
+              vocoder_local_path=str(vocos_dir),
+              device="cpu",
+              enable_normalizer=False,
+              force_tashkeel=False,
+          )
+          
+          
+          source = Path("source_artifact/exact-final-audio-16k.wav")
+          sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          assert sha(source) == "f6aa1f604a467f8b55efed6fe434e62214f72696dc4ccce1a8a0a6604128db50"
+          pcm, sr = sf.read(source, dtype="int16")
+          assert sr == 16000 and pcm.ndim == 1
+          start = round(23.64420833333333 * sr)
+          end = round(37.09754166666666 * sr)
+          assert abs(int(pcm[start])) < 700 and abs(int(pcm[end])) < 700, "Unsafe splice: non-silent boundary"
+          required = ["نزف", "نقص فيتامينات", "التهاب", "مرض مزمن", "اضطراب وراثي"]
+          def transcribe(p):
+              segments, _ = asr.transcribe(str(p), language="ar", beam_size=5, vad_filter=True, word_timestamps=True)
+              segs=list(segments)
+              probs=[w.probability for s in segs for w in s.words or [] if w.probability is not None]
+              return " ".join(s.text.strip() for s in segs), (sum(probs)/len(probs) if probs else 0.0)
+          def missing(text, words):
+              normalized = " " + clinical_norm(text).replace('لا تبدا ', 'لا تبدأ ') + " "
+              return [w for w in words if " " + clinical_norm(w) + " " not in normalized]
+          # Targeted diacritics plus a pause between causes. Same wording and medical meaning.
+          variants = [
+              ("نقص الحديد سبب محتمل، لكنه ليس السبب الوحيد؛ فقد يرتبط فقر الدم بنزف، أو نقص فيتامينات، أو الْتِهَابٍ وَمَرَضٍ مُزْمِنٍ، أو اضْطِرَابٍ وِرَاثِيّ.", 2026122601, 1.0),
+              ("نقص الحديد سبب محتمل، لكنه ليس السبب الوحيد. فقد يرتبط فقر الدم بنزف، أو نقص فيتامينات، أو الْتِهَاب ومرض مزمن، أو اِضْطِرَاب وِرَاثِيّ.", 2026122602, 1.02),
+          ]
+          rows=[]
+          result={"status":"HOLD","source_pcm_sha256":sha(source),"asr_revision":ASR_REVISION,"attempts":rows,"release_authorized":False}
+          for i,(sentence,seed,speed) in enumerate(variants):
+              p=OUT/f"cause-{i}.wav"
+              tts.infer(ref_file=str(ref),ref_text=ref_text, gen_text=sentence, file_wave=str(p),seed=seed,speed=speed,normalize_numbers=False,force_tashkeel=False)
+              t, confidence=transcribe(p)
+              needed=required.copy()
+              # The textual preposition is attached to the first cause.
+              if "بنزف" in clinical_norm(t).split():
+                  needed.remove("نزف")
+              failures=missing(t,needed)
+              row={"attempt":i,"sha256":sha(p),"transcript":t,"missing":failures,"confidence":confidence}
+              rows.append(row)
+              if failures or confidence<0.80:
+                  continue
+              info=sf.info(p)
+              factor=info.duration/((end-start)/sr)
+              if not 0.84<=factor<=1.20:
+                  row["duration_gate_failed"]=factor
+                  continue
+              tmp=OUT/"retimed.wav"
+              subprocess.run(["ffmpeg","-v","error","-y","-i",str(p),"-af",f"atempo={factor:.9f},apad","-t",f"{(end-start)/sr:.8f}","-ar","16000","-ac","1",str(tmp)],check=True)
+              replacement,r=sf.read(tmp,dtype="int16")
+              assert r==sr and len(replacement)==end-start
+              final=np.concatenate([pcm[:start],replacement,pcm[end:]])
+              out=OUT/"YHS-ANEMIA-repaired-narration-v4.wav"
+              sf.write(out,final,sr,subtype="PCM_16")
+              check=sf.read(out,dtype="int16")[0]
+              assert np.array_equal(check[:start],pcm[:start]) and np.array_equal(check[end:],pcm[end:])
+              tr,prob=transcribe(out)
+              phrases=["لا يثبت وحده وجود فقر الدم","بلا أعراض","تحليل الدم الشامل سي بي سي","الهيموغلوبين","حجم كريات الدم","نقص الحديد سبب محتمل","ليس السبب الوحيد","بنزف","نقص فيتامينات","التهاب","مرض مزمن","اضطراب وراثي","لا تبدأ مكمل الحديد","ضيق نفس","دوخة","خفقان","لتحديد السبب بدل التخمين"]
+              failed=missing(tr,phrases)
+              if not ("تقييم طبي" in clinical_norm(tr) or "تقييما طبيا" in clinical_norm(tr)):
+                  failed.append("تقييم طبي")
+              w=word_error_rate(reference_text,tr)
+              clipping=float(np.mean(np.abs(check.astype("float64"))>=32735))
+              row["full"]={"transcript":tr,"missing":failed,"wer":w,"confidence":prob,"clipping":clipping,"wav_sha256":sha(out)}
+              if not failed and w<=0.12 and prob>=0.85 and clipping<=0.001:
+                  result.update(status="AUDIO_CANDIDATE_ASR_PASS",selected=i,sha256=sha(out),splice_samples=[start,end],duration=len(check)/sr,human_listening=False)
+                  break
+          (EVIDENCE/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
+          print(json.dumps(result,ensure_ascii=False),flush=True)
+          raise SystemExit(0 if result["status"]=="AUDIO_CANDIDATE_ASR_PASS" else 2)
+          PY
+      - name: Preserve evidence and candidate
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: YHS-ANEMIA-cause-repair-v4
+          path: |
+            output-repair/
+            evidence-repair/
+          retention-days: 30
