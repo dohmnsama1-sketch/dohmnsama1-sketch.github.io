@@ -33,6 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           python -m pip install faster-whisper==1.2.1 huggingface_hub==1.33.0 soundfile==0.13.1 numpy==2.3.5
           mkdir -p evidence-repair
           python -m pip freeze > evidence-repair/pip-freeze.txt
