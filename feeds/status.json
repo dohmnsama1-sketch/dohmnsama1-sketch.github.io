@@ -1,5 +1,5 @@
 {
-  "today_riyadh": "2026-12-29",
+  "today_riyadh": "2026-12-30",
   "feed_limit": 25,
   "schedule": {
     "start": "2026-11-12",
@@ -32,7 +32,7 @@
       "board": "Free Templates & Spreadsheets",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 19,
+      "items_in_feed": 20,
       "url": "https://dohmnsama1-sketch.github.io/feeds/free-templates-spreadsheets.xml"
     },
     "ai-productivity-tools": {
@@ -67,7 +67,7 @@
       "board": "Etsy & Shopify Marketing Calendar",
       "exists": true,
       "create_first": false,
-      "items_in_feed": 3,
+      "items_in_feed": 4,
       "url": "https://dohmnsama1-sketch.github.io/feeds/etsy-shopify-marketing-calendar.xml"
     },
     "job-search-tips-application-tracker": {
@@ -109,7 +109,7 @@
       "board": "Saudi Freelancer & VAT Tools",
       "exists": false,
       "create_first": true,
-      "items_in_feed": 17,
+      "items_in_feed": 18,
       "url": "https://dohmnsama1-sketch.github.io/feeds/saudi-freelancer-vat-tools.xml"
     },
     "large-print-puzzle-books": {
