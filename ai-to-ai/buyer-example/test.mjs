@@ -128,3 +128,48 @@ test('resource guard still blocks cross-service challenges',async()=>{
   await assert.rejects(checkedChallenge(new Response(JSON.stringify(good),{status:402}),ROUTES.web),/resource URL mismatch/);
 });
 
+
+for (const field of ['payTo','asset','amount']) {
+  test('rejects array instead of quote string: '+field,()=>{
+    const x=clone(good);
+    x.accepts[0][field]=[x.accepts[0][field]];
+    assert.throws(()=>validateQuote(x,ROUTES.email),/mismatch|Invalid/);
+  });
+}
+test('rejects numeric amount before handing a challenge to the SDK',async()=>{
+  const x=clone(good);x.accepts[0].amount=1000;
+  const response=new Response(JSON.stringify(good),{status:402,headers:{'payment-required':receipt(x)}});
+  await assert.rejects(checkedChallenge(response,ROUTES.email),/Invalid atomic/);
+});
+test('rejects null payment option cleanly',()=>{
+  assert.throws(()=>validateQuote({...good,accepts:[null]},ROUTES.email),/shape/);
+});
+test('rejects array-valued settlement hash even with the correct signer',()=>{
+  assert.throws(()=>requirePaymentReceipt(receipt({...settled,transaction:[settled.transaction]}),settled.network,settled.payer),/transaction hash/);
+});
+test('rejects array-valued payer with or without an expected signer',()=>{
+  for(const signer of [null,settled.payer]){
+    assert.throws(()=>requirePaymentReceipt(receipt({...settled,payer:[settled.payer]}),settled.network,signer),/payer is invalid/);
+  }
+});
+test('rejects array-valued expected signer',()=>{
+  assert.throws(()=>requirePaymentReceipt(receipt(settled),settled.network,[settled.payer]),/does not match/);
+});
+test('rejects malformed optional settlement amounts and mismatched amounts',()=>{
+  for (const amount of [1000,['1000'],'','0x3e8','999','1001']){
+    assert.throws(()=>requirePaymentReceipt(receipt({...settled,amount}),settled.network,settled.payer,'1000'),/amount.*reconcile/i);
+  }
+});
+test('accepts matching settlement amount or omission on the exact rail',()=>{
+  for(const row of [settled,{...settled,amount:'1000'}]){
+    assert.equal(requirePaymentReceipt(receipt(row),settled.network,settled.payer,'1000').transaction,settled.transaction);
+  }
+});
+test('the POST challenge must match the initial price even below the cap',async()=>{
+  const x=clone(good);x.accepts[0].amount='999';
+  for (const [row,expected] of [[x,'1000'],[good,'999']]){
+    await assert.rejects(checkedChallenge(new Response(JSON.stringify(row),{status:402}),ROUTES.email,expected),/amount changed/);
+  }
+  const same=await checkedChallenge(new Response(JSON.stringify(good),{status:402}),ROUTES.email,'1000');
+  assert.deepEqual(await same.json(),good);
+});

@@ -28,8 +28,11 @@ export function validateQuote(quote, route, opts={}) {
   if (!route?.max || !quote || quote.x402Version!==2 || !Array.isArray(quote.accepts) || quote.accepts.length!==1) throw Error('Unexpected payment quote shape');
   if(!quote.resource||quote.resource.url!==BASE+route.slug)throw Error('Payment resource URL mismatch');
   const a=quote.accepts[0];
-  if(a.scheme!=='exact'||a.network!==CHAIN||String(a.asset).toLowerCase()!==USDC||String(a.payTo).toLowerCase()!==RECIPIENT) throw Error('Payment recipient or settlement rail mismatch');
-  if(!/^\d{1,9}$/.test(String(a.amount))) throw Error('Invalid atomic payment amount');
+  if(!a||typeof a!=='object'||Array.isArray(a))throw Error('Unexpected payment quote shape');
+  if(a.scheme!=='exact'||a.network!==CHAIN||
+     typeof a.asset!=='string'||a.asset.toLowerCase()!==USDC||
+     typeof a.payTo!=='string'||a.payTo.toLowerCase()!==RECIPIENT) throw Error('Payment recipient or settlement rail mismatch');
+  if(typeof a.amount!=='string'||!/^\d{1,9}$/.test(a.amount)) throw Error('Invalid atomic payment amount');
   const atomic=BigInt(a.amount),cap=opts.maxAtomic??MAX_PRICE_MICRO_USDC;
   if (atomic<=0n||atomic>cap||atomic>route.max) throw Error('Payment quote exceeds strict maximum');
   return {usd:Number(atomic)/1_000_000,atomic:String(atomic),network:CHAIN,payTo:RECIPIENT,service:route.slug};
@@ -38,7 +41,7 @@ export function permittedService(raw) {
   if(typeof raw!=='string'||!Object.prototype.hasOwnProperty.call(ROUTES,raw))throw Error('Unknown service; choose email, domain, batch or web');
   return ROUTES[raw];
 }
-export function requirePaymentReceipt(headerValue,expectedNetwork=CHAIN,expectedPayer=null) {
+export function requirePaymentReceipt(headerValue,expectedNetwork=CHAIN,expectedPayer=null,expectedAtomic=null) {
   if(typeof headerValue!=='string'||headerValue.length===0)throw Error('Paid execution missing payment-response receipt; reconcile wallet before retrying');
   if(headerValue.length>40000)throw Error('Payment response receipt exceeds limits');
   let receipt;
@@ -46,9 +49,15 @@ export function requirePaymentReceipt(headerValue,expectedNetwork=CHAIN,expected
   catch {throw Error('Malformed payment-response receipt')}
   if(!receipt||receipt.success!==true)throw Error('Payment settlement did not report success; reconcile wallet before retrying');
   if(receipt.network!==expectedNetwork)throw Error('Payment receipt network mismatch');
-  if(!/^0x[0-9a-fA-F]{64}$/.test(String(receipt.transaction)))throw Error('Payment receipt transaction hash is invalid');
-  if(!/^0x[0-9a-fA-F]{40}$/.test(String(receipt.payer)))throw Error('Payment receipt payer is invalid');
-  if(expectedPayer!==null&&(!/^0x[0-9a-fA-F]{40}$/.test(String(expectedPayer))||receipt.payer.toLowerCase()!==String(expectedPayer).toLowerCase()))throw Error('Payment receipt payer does not match signing wallet');
+  if(typeof receipt.transaction!=='string'||!/^0x[0-9a-fA-F]{64}$/.test(receipt.transaction))throw Error('Payment receipt transaction hash is invalid');
+  if(typeof receipt.payer!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(receipt.payer))throw Error('Payment receipt payer is invalid');
+  if(expectedPayer!==null&&(typeof expectedPayer!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(expectedPayer)||receipt.payer.toLowerCase()!==expectedPayer.toLowerCase()))throw Error('Payment receipt payer does not match signing wallet');
+  // In v2 the amount may be absent. If supplied, never coerce it or
+  // report an execution for a different price on this exact-price rail.
+  if(Object.hasOwn(receipt,'amount')&&(
+    typeof receipt.amount!=='string'||!/^\d{1,9}$/.test(receipt.amount)||BigInt(receipt.amount)===0n||
+    (expectedAtomic!==null&&String(BigInt(receipt.amount))!==expectedAtomic)
+  ))throw Error('Settlement amount invalid or different from quote in '+receipt.transaction+'; reconcile wallet before retrying');
   return Object.freeze({success:true,transaction:receipt.transaction,network:receipt.network,payer:receipt.payer});
 }
 // Bound decoded bytes as they arrive, even without Content-Length. Never
@@ -107,8 +116,9 @@ async function readChallenge(response,route) {
   const terms=validateQuote(quoteFromHeadersOrBody(header,header||!bytes?null:parseBytes(bytes,'Payment quote')),route);
   return {bytes,terms};
 }
-export async function checkedChallenge(response,route) {
-  const {bytes}=await readChallenge(response,route);
+export async function checkedChallenge(response,route,expectedAtomic=null) {
+  const {bytes,terms}=await readChallenge(response,route);
+  if(expectedAtomic!==null&&terms.atomic!==expectedAtomic)throw Error('Payment amount changed since initial quote; stop and review before retrying');
   const headers=new Headers(response.headers);
   for(const name of ['content-length','content-encoding','transfer-encoding'])headers.delete(name);
   return new Response(bytes,{status:402,headers});
@@ -138,14 +148,14 @@ export async function main(argv=process.argv.slice(2)) {
     if(actual!==url)throw Error('Refusing request to unexpected endpoint');
     const result=await fetch(urlOrRequest,{...init,redirect:'manual'});
     if(result.status===402){
-      return checkedChallenge(result,route);
+      return checkedChallenge(result,route,terms.atomic);
     } else if(result.status>=300&&result.status<400)throw Error('Refusing redirect');
     return result;
   };
   const paidFetch=wrapFetchWithPayment(guarded,client);
   const response=await paidFetch(url,{method:'POST',headers:{'content-type':'application/json','accept':'application/json'},body:JSON.stringify(route.body),redirect:'manual'});
   if(!response.ok)throw Error('Paid execution returned HTTP '+response.status+'; check wallet before retrying.');
-  const receipt=requirePaymentReceipt(response.headers.get('payment-response'),CHAIN,account.address);
+  const receipt=requirePaymentReceipt(response.headers.get('payment-response'),CHAIN,account.address,terms.atomic);
   const data=await readSettledJson(response,receipt.transaction);
   console.log(JSON.stringify({status:'executed',response:data,payment_receipt:{transaction:receipt.transaction,network:receipt.network}},null,2));
   return 0;
