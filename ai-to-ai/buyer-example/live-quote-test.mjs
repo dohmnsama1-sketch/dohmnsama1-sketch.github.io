@@ -1,3 +1,4 @@
+import { verifyPrice } from './plan-web.mjs';
 import { ROUTES, quoteFromHeadersOrBody, readBoundedJson, validateQuote } from './buyer.mjs';
 
 const BASE = 'https://tutevpsjeewjulryvvdo.supabase.co/functions/v1/';
@@ -5,6 +6,16 @@ const TIMEOUT_MS = 10_000;
 
 async function validateLiveQuote(alias, route) {
   const url = BASE + route.slug;
+  if (alias === 'web') {
+    const terms = await verifyPrice();
+    return Object.freeze({
+      alias,
+      resource: url,
+      atomic_amount: terms.atomic,
+      price_usdc: terms.usd,
+      network: terms.network,
+    });
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {

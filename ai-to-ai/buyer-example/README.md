@@ -4,6 +4,46 @@
 
 **For developers building AI agents that need paid, scoped data evidence.** Use an existing, live x402 endpoint with no seller API key or subscription. A wallet-compatible x402 client must approve and pay the exact quote for real execution.
 
+## Plan a RAG source list before buying
+
+[Download the planner](./plan-web.mjs) alongside [buyer.mjs](./buyer.mjs) in a local folder. Use Node.js 22+ with its standard fetch. No packages, model, account or wallet needed for planning. This is our seller example for the paid **web** route. AI-assisted code and documentation.
+
+Keep URL approval and the **whole-plan budget** outside the model. The model can select only IDs. The planner groups identical URLs even when referenced under different IDs, packs up to three URLs per call and maps every original citation to its batch and item. It does not cache results across runs.
+
+1. Save this local example as `catalog.json`. The paths are illustrative; the planner never fetches them.
+
+```json
+[
+ {"id":"a","url":"https://example.com/a"},
+ {"id":"b","url":"https://example.com/b"},
+ {"id":"c","url":"https://example.com/c"},
+ {"id":"d","url":"https://example.com/d"},
+ {"id":"e","url":"https://example.com/e"},
+ {"id":"copy","url":"https://example.com/a"}
+]
+```
+
+2. Save these selections as `picks.json`. Use `node plan-web.mjs --schema` for the model's allowed output shape.
+
+```json
+{"ids":["a","b","a","c","d","e","copy"]}
+```
+
+3. Run from that folder, with a cap in **micro-USDC** (one million per USDC).
+
+```bash
+node plan-web.mjs catalog.json picks.json 4000
+node plan-web.mjs catalog.json picks.json 4000 --quote
+```
+
+Seven selections → five different paths → two proposed calls. At 2,000 micro-USDC each, the estimate is **0.004 USDC**, compared with 0.014 for seven separate calls. This is an example, not a payment, guarantee or measured saving. A cap of 3999 returns `over_budget`, no request bodies and exit 2. Invalid inputs or a failed quote exit 1. Success exits 0 for review only.
+
+- Offline is the default. With `--quote`, an in-budget plan makes one unsigned GET to the fixed seller endpoint. No picks or paths are transmitted. The seller sees ordinary connection metadata. Price, payment rail, recipient, resource and advertised batch fields must match. No POST, signatures or payment retries.
+- For integrations, import `planWeb(selection, catalog, cap)` from `./plan-web.mjs`. The function returns an offline plan. The zero-based `citation_map` refers to positions in `batches`, **not** validated results. Verify errors, URL and index before attaching evidence to a citation.
+- Keep both file paths, catalog, budget and flags operator-controlled. UTF-8 JSON, 64 KiB each, 1–120 rows and selections, unique catalog IDs. Only plain ASCII HTTPS URLs with lowercase domains and explicit paths, no query strings, ports, credentials, fragments or percent escapes. Exact repeats only. Output includes URLs; keep it private.
+- Only allow approved public sources. Syntax checks cannot establish safe DNS, robots permission, rights, access or reachability. Do not include personal data, secrets or private locations. A budget covers one plan, not retries or multiple runs.
+- To use the [paid web evidence endpoint](../services.json), review each suggested JSON body and revalidate each fresh quote and remaining budget in your own authorized buyer client. **This tool cannot pay.** The separate buyer example below uses fixed demo inputs, not your plan.
+
 ## Four real services
 
 | Alias | Task | Price | Example request |

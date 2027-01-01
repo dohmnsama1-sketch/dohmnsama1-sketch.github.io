@@ -173,3 +173,92 @@ test('the POST challenge must match the initial price even below the cap',async(
   const same=await checkedChallenge(new Response(JSON.stringify(good),{status:402}),ROUTES.email,'1000');
   assert.deepEqual(await same.json(),good);
 });
+
+import { planWeb, selectionSchema, verifyPrice, runPlanner } from './plan-web.mjs';
+
+const sources = [...'abcde'].map(id => ({ id, url: 'https://example.com/' + id }));
+sources.push({id:'copy',url:sources[0].url});
+const picks = {ids: ['a','b','a','c','d','e','copy']};
+test('web plan: preserve citation order across repeats, aliases and batches', () => {
+  const p = planWeb(picks, sources, 4000);
+  assert.equal(p.status,'review_only');
+  assert.equal(p.total_micro_usdc,4000);
+  assert.equal(p.quote,'offline_assumption');
+  assert.equal(p.payment_authorized,false);
+  assert.deepEqual(p.batches.flatMap(b=>b.urls),sources.slice(0,5).map(s=>s.url));
+  assert.ok(p.batches.every(b=>b.respect_robots && b.urls.length<=3));
+  assert.deepEqual(p.citation_map.map(x=>x.id),picks.ids);
+  for(const {id,batch,item} of p.citation_map)
+    assert.equal(p.batches[batch].urls[item],sources.find(x=>x.id===id).url);
+});
+test('web plan: all group boundaries up to 120 inputs, cap off by one', () => {
+  const rows = Array.from({length:120},(_,i)=>({id:String(i),url:'https://example.com/'+i}));
+  for(let n=1;n<=120;n++){
+    const selection = {ids:rows.slice(0,n).map(x=>x.id)};
+    const cap = Math.ceil(n/3)*2000;
+    const p = planWeb(selection,rows,cap);
+    assert.equal(p.total_micro_usdc,cap);
+    assert.equal(p.batches.length,Math.ceil(n/3));
+    const blocked = planWeb(selection,rows,cap-1);
+    assert.equal(blocked.status,'over_budget');
+    assert.deepEqual(blocked.batches,[]);
+    assert.deepEqual(blocked.citation_map,[]);
+  }
+});
+test('web plan: cannot override policy with model parameters', () => {
+  assert.equal(selectionSchema.additionalProperties,false);
+  for(const x of [null,{},[],{ids:[]},{ids:['missing']},{ids:[1]},{ids:['a'],cap:40000},
+    {ids:['a'],urls:['https://other.com/']},{ids:Array(121).fill('a')},{ids:['__proto__']}])
+    assert.throws(()=>planWeb(x,sources,4000));
+  for(const cap of ['4000',1.5,NaN,Infinity,-1,null,2**55]) assert.throws(()=>planWeb(picks,sources,cap));
+  for(const c of [[...sources,sources[0]],[],null,[null],Array(121).fill(sources[0])])
+    assert.throws(()=>planWeb(picks,c,4000));
+});
+test('web plan: reject ambiguous, sensitive and unsupported URL forms', () => {
+  for(const url of ['http://site.org/','https://a.org/?secret=1','https://a.org/#jump',
+    'https://a.org:443/','https://a.org/../b','https://name@a.org/','https://a.org/%2e',
+    'https://127.0.0.1/','https://[::1]/','https://foo.local/','https://localhost/',
+    'https://foo.lan/','https://a.org/'+'a'.repeat(1800),'https://a.org/\n',0])
+    assert.throws(()=>planWeb({ids:['a']},[{id:'a',url}],2000));
+});
+function webOffer() {
+  const q=clone(good);
+  q.resource.url=good.resource.url.replace(ROUTES.email.slug, ROUTES.web.slug);
+  q.accepts[0].amount='2000';
+  const properties = {urls:{type:'array',minItems:1,maxItems:3},respect_robots:{type:'boolean'}};
+  const input = {properties:{method:{const:'POST'},body:{properties}}};
+  q.extensions={bazaar:{schema:{properties:{input}}}};
+  return q;
+}
+test('web plan: reject a correct price with smaller batches or inconsistent body',async()=>{
+  const offer=webOffer(), encoded=Buffer.from(JSON.stringify(offer)).toString('base64');
+  offer.extensions.bazaar.schema.properties.input.properties.body.properties.urls.maxItems=1;
+  for (const headers of [{},{'payment-required':encoded}])
+    await assert.rejects(verifyPrice(async()=>Response.json(offer,{status:402,headers})),/batch contract/);
+  await assert.rejects(verifyPrice(async()=>Response.json(good,{status:402,headers:{'payment-required':encoded}})));
+});
+test('web plan: fixed unsigned GET with no request data, rejects quote drift', async () => {
+  let count=0;
+  await verifyPrice(async (url,o)=>{
+    count++;
+    assert.equal(url,webOffer().resource.url);
+    assert.equal(o.method,'GET');
+    assert.equal(o.credentials,'omit');
+    assert.equal(o.redirect,'error');
+    assert.deepEqual(o.headers,{accept:'application/json'});
+    assert.equal(o.body,undefined);
+    return Response.json(webOffer(),{status:402});
+  });
+  assert.equal(count,1);
+  for(const amount of ['2001','1999',2000]){
+    const q=webOffer(); q.accepts[0].amount=amount;
+    await assert.rejects(verifyPrice(async()=>Response.json(q,{status:402})));
+  }
+  await assert.rejects(verifyPrice(async()=>Response.json(good,{status:402})));
+  await assert.rejects(verifyPrice(async()=>Response.json(webOffer(),{status:200})));
+});
+test('web plan: reject payment flags or ambiguous caps before I/O',async()=>{
+  assert.deepEqual(await runPlanner(['--schema']),selectionSchema);
+  for(const args of [['a','b','1','--pay'],['a','b','1e4'],['a','b','-1'],['a','b','0.1'],['a','b','001']])
+    await assert.rejects(runPlanner(args),/Usage/);
+});
