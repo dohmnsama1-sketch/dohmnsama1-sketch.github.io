@@ -205,6 +205,197 @@ def items_for_today(rows: list[dict], today: date) -> list[dict]:
     return out
 
 
+DATED_PIN = re.compile(
+    r"20\d\d|january|february|march|april|\bmay\b|june|july|august|"
+    r"september|october|november|december|"
+    r"\b(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b|"
+    r"يناير|فبراير|مارس|رمضان",
+    re.I,
+)
+DIVERSITY_START = "2027-01-02"
+MIN_PRODUCT_GAP = 4
+SEASONAL_PIN = re.compile(
+    r"ramadan|\beid\b|christmas|valentine|new year|back.to.school|black friday|رمضان|"
+    r"\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b",
+    re.I,
+)
+
+
+def product_family(row: dict) -> str:
+    key = row.get("product_key") or row.get("link") or ""
+    return {"vat-free-ar": "vat-free", "vat-books-ar": "vat-books"}.get(key, key)
+
+
+def pin_order(row: dict) -> tuple:
+    return (row["date"], row.get("time_suggested") or "", row.get("pin_id") or "")
+
+
+def is_seasonal_pin(row: dict) -> bool:
+    return bool(SEASONAL_PIN.search(" ".join(
+        row.get(k) or "" for k in ("title", "description", "alt_text")
+    )))
+
+
+def diversify_month_end(today: date) -> date:
+    # Plan whole months so future-day filtering never changes an earlier choice.
+    if today.month == 12:
+        return date(today.year, 12, 31)
+    return date(today.year, today.month + 1, 1) - timedelta(days=1)
+
+
+def diversify_items(rows: list[dict], today: date) -> list[dict]:
+    """Space out products across all boards, keeping the number of daily pins.
+
+    Items before 2027-01-02 stay unchanged. Pins move only within their month,
+    preserving month labels and seasonal windows. Excess repeats are replaced
+    with another product's existing pin from the same month.
+    """
+    original = items_for_today(rows, today)
+    if today.isoformat() < DIVERSITY_START:
+        return original
+
+    full = sorted(items_for_today(rows, diversify_month_end(today)), key=pin_order)
+    out = [r for r in original if r["date"] < DIVERSITY_START]
+    last: dict[str, date] = {}
+    for r in sorted(out, key=pin_order):
+        last[product_family(r)] = date.fromisoformat(r["date"])
+
+    months: dict[str, list[dict]] = defaultdict(list)
+    for r in full:
+        if r["date"] >= DIVERSITY_START:
+            months[r["date"][:7]].append(r)
+
+    templates: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
+    seasonal: dict[str, bool] = {}
+    for r in rows:
+        seasonal[r["pin_id"]] = is_seasonal_pin(r)
+        if is_eligible(r) and r.get("product_key") != "xmas" and not seasonal[r["pin_id"]]:
+            templates[r["date"][:7]][product_family(r)].append(r)
+
+    def fixed(r: dict) -> bool:
+        ident = r["pin_id"]
+        if ident in seasonal:
+            return seasonal[ident]
+        return is_seasonal_pin(r)
+
+    usage: dict[str, int] = defaultdict(int)
+    evergreen_cache: dict[str, dict[str, list[dict]]] = {}
+    for month in sorted(months):
+        slots = months[month]
+        remaining = list(slots)
+        template_month = month
+        if month > SCHEDULE_END.isoformat()[:7]:
+            # Match the source month used by the two-year cycle.
+            year = int(month[:4])
+            while year > SCHEDULE_END.year:
+                year -= CYCLE_YEARS
+            template_month = f"{year:04d}-{month[5:]}"
+        month_templates = templates.get(template_month, {})
+
+        for slot in slots:
+            d = date.fromisoformat(slot["date"])
+
+            def age(k: str) -> int:
+                return (d - last[k]).days if k in last else 999
+
+            valid = [
+                r for r in remaining
+                if age(product_family(r)) >= MIN_PRODUCT_GAP
+                and (not fixed(r) or r["date"] == slot["date"])
+            ]
+            chosen = None
+            counts: dict[str, int] = defaultdict(int)
+            for r in remaining:
+                counts[product_family(r)] += 1
+
+            if slot in valid:
+                best = slot
+            elif valid:
+                best = min(valid, key=lambda r: (
+                    -min(age(product_family(r)), 14),
+                    -counts[product_family(r)],
+                    abs((date.fromisoformat(r["date"]) - d).days),
+                    r["pin_id"],
+                ))
+            else:
+                best = None
+
+            if best is not None:
+                remaining.remove(best)
+                chosen = dict(best)
+            else:
+                choices = [
+                    (k, pins) for k, pins in month_templates.items()
+                    if age(k) >= MIN_PRODUCT_GAP
+                ]
+                if not choices:
+                    # If this month has no available alternative, use an undated
+                    # pin from the same year rather than repeating a product.
+                    evergreen: dict[str, list[dict]] = defaultdict(list)
+                    year = template_month[:4]
+                    if year not in evergreen_cache:
+                        evergreen_cache[year] = defaultdict(list)
+                        for candidate in rows:
+                            if (
+                                candidate["date"][:4] == year
+                                and is_eligible(candidate)
+                                and candidate.get("product_key") not in ("xmas", "calendar")
+                                and not fixed(candidate)
+                                and not DATED_PIN.search(" ".join(
+                                    candidate.get(k) or ""
+                                    for k in ("title", "description", "alt_text")
+                                ))
+                            ):
+                                evergreen_cache[year][product_family(candidate)].append(candidate)
+                    evergreen = evergreen_cache[year]
+                    choices = [
+                        (k, pins) for k, pins in evergreen.items()
+                        if age(k) >= MIN_PRODUCT_GAP
+                    ]
+                if choices:
+                    k, pins = min(choices, key=lambda z: (-min(age(z[0]), 60), z[0]))
+                    board_counts: dict[str, int] = defaultdict(int)
+                    for pin in pins:
+                        board_counts[pin.get("rss_board") or pin.get("board") or ""] += 1
+                    board = min(board_counts, key=lambda b: (-board_counts[b], b))
+                    pins = [
+                        pin for pin in pins
+                        if (pin.get("rss_board") or pin.get("board") or "") == board
+                    ]
+                    pin = min(pins, key=lambda c: (
+                        usage[c["pin_id"]],
+                        abs(int(c["date"][8:]) - d.day),
+                        c["pin_id"],
+                    ))
+                    usage[pin["pin_id"]] += 1
+                    chosen = dict(pin)
+                    if d > SCHEDULE_END:
+                        chosen = cycle_row(pin, d, date.fromisoformat(pin["date"]))
+                    chosen["pin_id"] = f"{slot['pin_id']}-alt-{pin['product_key']}"
+                elif remaining:
+                    # Preserve posting volume if the catalog is unusually small.
+                    best = min(remaining, key=lambda r: (
+                        -age(product_family(r)), r["pin_id"]
+                    ))
+                    remaining.remove(best)
+                    chosen = dict(best)
+
+                if choices:
+                    discard = max(remaining, key=lambda r: (
+                        counts[product_family(r)], r["pin_id"]
+                    ))
+                    remaining.remove(discard)
+
+            if chosen is not None:
+                for field in ("date", "day", "weekday", "time_suggested"):
+                    chosen[field] = slot.get(field, "")
+                out.append(chosen)
+                last[product_family(chosen)] = d
+
+    return [r for r in out if r["date"] <= today.isoformat()]
+
+
 def latest_n(items: list[dict], n: int = FEED_LIMIT) -> list[dict]:
     # Sort newest first, take n, then return oldest-first for the XML.
     decorated = sorted(
@@ -454,7 +645,7 @@ def main(argv: list[str] | None = None) -> int:
     today = today_riyadh(args.as_of)
     boards = load_boards(root)
     rows = load_schedule(root)
-    all_items = items_for_today(rows, today)
+    all_items = diversify_items(rows, today)
 
     if not rows:
         sys.exit("Empty schedule")

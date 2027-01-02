@@ -95,6 +95,14 @@ title suffix, so the feeds (and the daily commit) keep moving with no
 further work. Product facts are not rewritten (a “2027 content calendar”
 stays a 2027 content calendar).
 
+## Spacing repeated products
+
+Starting 2 January 2027, the generator spaces automatic RSS pins so the same
+product appears no more often than once every four days across all boards.
+It rearranges pins within the same month and replaces excess repeats with
+existing pins for other products. The daily number of pins stays unchanged.
+Earlier feed items remain unchanged, and no existing Pinterest pins are deleted.
+
 ## Why the Action keeps running (60-day GitHub rule)
 
 GitHub automatically disables **scheduled** workflows on a public
